@@ -1,6 +1,6 @@
 "use strict";
 
-const CACHE_NAME = "trumpet-trainer-v161";
+const CACHE_NAME = "trumpet-trainer-v162";
 const CORE_ASSETS = [
   "./",
   "./index.html",
@@ -22,6 +22,7 @@ const CORE_ASSETS = [
   "./practice-media.js",
   "./practice-clip.js",
   "./practice-stems.js",
+  "./practice-space.js",
   "./practice.js",
   "./trompetterie-shell.css",
   "./trompetterie-shell.js",
@@ -124,6 +125,7 @@ self.addEventListener("activate", (event) => {
 // meantime, which matters more right now.)
 self.addEventListener("fetch", (event) => {
   if (event.request.method !== "GET") return;
+  if (new URL(event.request.url).pathname.startsWith("/perso/")) return; // espace privé : jamais dans le cache
   // Recherche de pochettes : rien à garder ici, l'image choisie est déjà enregistrée par la page.
   if (/(^|\.)(itunes\.apple|mzstatic)\.com$/.test(new URL(event.request.url).hostname)) return;
 

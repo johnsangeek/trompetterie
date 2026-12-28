@@ -108,13 +108,14 @@
     remove:id=>run("readwrite",s=>s.delete(id)),
     // La même musique sert à plusieurs versions (trompette, piano) : elles reçoivent aussi les pistes.
     async share(id,media){
-      const [ids,values]=await Promise.all([run("readonly",s=>s.getAllKeys()),run("readonly",s=>s.getAll())]);let count=0;
-      for(let k=0;k<ids.length;k++)if(ids[k]!==id&&values[k].audio?.size===media.audio.size){await this.put(ids[k],{...values[k],stems:media.stems});count++}
-      return count;
+      const [ids,values]=await Promise.all([run("readonly",s=>s.getAllKeys()),run("readonly",s=>s.getAll())]),done=[];
+      for(let k=0;k<ids.length;k++)if(ids[k]!==id&&values[k].audio?.size===media.audio.size){const next={...values[k],stems:media.stems};delete next.remote;await this.put(ids[k],next);done.push(ids[k])}
+      return done;
     },
+    async all(){const [ids,values]=await Promise.all([run("readonly",s=>s.getAllKeys()),run("readonly",s=>s.getAll())]);return ids.map((id,k)=>[id,values[k]])},
     async covers(){ // sans charger les musiques en mémoire : les Blob restent sur le disque
       const [ids,values]=await Promise.all([run("readonly",s=>s.getAllKeys()),run("readonly",s=>s.getAll())]);
-      return new Map(ids.map((id,k)=>[id,{cover:values[k].cover||null,title:values[k].title||"",artist:values[k].artist||"",music:Boolean(values[k].audio),stems:Boolean(values[k].stems)}]));
+      return new Map(ids.map((id,k)=>[id,{cover:values[k].cover||null,title:values[k].title||"",artist:values[k].artist||"",music:Boolean(values[k].audio||values[k].remote?.audio),stems:Boolean(values[k].stems||values[k].remote?.stems)}]));
     },
   };
 

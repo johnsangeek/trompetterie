@@ -614,14 +614,14 @@
       const kept=await Media.get(id).catch(()=>null);
       stop();song=loaded;song.midiBpm=song.bpm;media=kept||null;if(media?.audio){song.bpm=media.bpm;if(settings.songMusic)settings.songBacking=false}else if(settings.songMusic)settings.songBacking=true;loadTune(); // sans vraie musique, les accords accompagnent
       store[PIANO?"lastPiano":"last"]=id;pps=0;rebuild(false);
-      $("songName").textContent=song.name;renderMedia();if(clip&&settings.lyrics)askLyrics();
+      $("songName").textContent=song.name;renderMedia();bringMusic();if(clip&&settings.lyrics)askLyrics();
       document.title=`${song.name} — Entraînement`;songData().total={...songData().total,[settings.size]:parts.length};save();if(!keepOpen)$("songDialog").close();return true;
     }catch(error){toast(error.message||"Impossible d’ouvrir ce morceau.");return false}
   }
   async function importFile(file){
     try{
       const buffer=await file.arrayBuffer();(PIANO?Core.pianoFromMidi:Core.songFromMidi)(buffer,{}); // vérifie avant d'enregistrer
-      const item=Core.Library.add(file.name,buffer);
+      const item=Core.Library.add(file.name,buffer);space.edited(item.id);
       if(item.saved){const opened=await openSong(item.id,true);if(opened&&!PIANO&&song.backing.length){settings.backing=true;save();renderCoach()}return opened}
       toast("Plus de place dans ce navigateur : supprime un MIDI et réessaie.");
     }catch(error){toast(error.message||"Impossible de lire ce MIDI.")}
@@ -669,7 +669,7 @@
       if(done){const line=document.createElement("u");line.style.width=`${done*100}%`;cover.appendChild(line)}
       open.append(cover,name,info);// Chaque version s'ouvre sur son instrument ; on peut toujours en changer en haut de la page.
       open.onclick=()=>{const other=version&&(version.kind==="piano")!==PIANO;if(other){save();location.href=`practice.html?instrument=${PIANO?"trumpet":"piano"}&track=${encodeURIComponent(id)}`}else openSong(id)};box.appendChild(open);
-      if(mine){const del=document.createElement("button");del.type="button";del.className="del";del.textContent="Retirer";del.setAttribute("aria-label",`Retirer ${title}`);del.onclick=()=>{if(!confirm(`Retirer « ${title} », sa musique et sa progression ?`))return;Core.Library.remove(id);Media.remove(id).catch(()=>{});delete store.songs[id];delete store.songs[`piano:${id}`];if(song?.id===id)openSong("happy-birthday",true);save();renderSongs()};box.appendChild(del)}
+      if(mine){const del=document.createElement("button");del.type="button";del.className="del";del.textContent="Retirer";del.setAttribute("aria-label",`Retirer ${title}`);del.onclick=()=>{if(!confirm(`Retirer « ${title} », sa musique et sa progression${space.connected()?" de tous tes appareils":""} ?`))return;Core.Library.remove(id);Media.remove(id).catch(()=>{});space.remove(id).catch(()=>toast("Retiré ici, mais ton espace ne répond pas."));delete store.songs[id];delete store.songs[`piano:${id}`];if(song?.id===id)openSong("happy-birthday",true);save();renderSongs()};box.appendChild(del)}
       return box;
     };
     const shelf=(title,items,mine)=>{
@@ -811,9 +811,9 @@
     if(!song)return;const target=song;stop();toast("J’ouvre les pistes…");
     try{
       const {music,stems:list}=await Stems.collect([files].flat());if(song!==target)return;
-      if(music)await attachMusic(music,{stems:list});else if(media?.audio){await saveMedia({stems:list});loadTune()}else{toast("Choisis aussi la chanson complète, avec les pistes.");return}
+      if(music)await attachMusic(music,{stems:list});else if(media?.audio){await saveMedia({stems:list,remote:undefined});loadTune()}else{toast("Choisis aussi la chanson complète, avec les pistes.");return}
       if(song!==target||!media?.stems)return;setMode("song");renderCoach();
-      const shared=await Media.share(song.id,media).catch(()=>0);toast(`Pistes prêtes${shared?" (pour toutes les versions de cette musique)":""}. Règle-les ici.`);toggleDrawer(true);$("stemPresets").scrollIntoView({block:"start"});
+      const shared=await Media.share(song.id,media).catch(()=>[]);shared.forEach(space.edited);toast(`Pistes prêtes${shared.length?" (pour toutes les versions de cette musique)":""}. Règle-les ici.`);toggleDrawer(true);$("stemPresets").scrollIntoView({block:"start"});
     }catch(error){console.error(error);toast(error.message||"Impossible d’ouvrir ces pistes.")}
   }
   function followTune(now){
@@ -831,6 +831,7 @@
   async function saveMedia(change){
     const id=song.id;media={title:"",artist:"",offset:0,bpm:song.midiBpm,...media,...change};
     try{await Media.put(id,media)}catch{toast("Plus de place dans ce navigateur pour garder ce fichier.")}
+    if(Object.keys(change).some(k=>k!=="lyrics"))space.edited(id);
     navigator.storage?.persist?.().catch(()=>{});renderMedia();
   }
   async function attachMusic(file,extra={stems:null}){
@@ -839,7 +840,7 @@
       const buffer=await file.arrayBuffer(),info=Files.tags(buffer),audioFile=new Blob([buffer],{type:/^audio\//.test(file.type)?file.type:"audio/mpeg"});
       const cover=info.cover?await Files.smallCover(new Blob([info.cover.bytes],{type:info.cover.type})).catch(()=>null):null;
       const found=Files.align(await Files.decode(audioFile),allNotes(),song.midiBpm);if(song!==target)return;
-      await saveMedia({audio:audioFile,lyrics:undefined,...(cover&&{cover}),title:info.title,artist:info.artist,sure:found.sure,offset:found.sure?found.offset:0,bpm:found.sure?found.bpm:song.midiBpm,...extra});
+      await saveMedia({audio:audioFile,remote:undefined,lyrics:undefined,...(cover&&{cover}),title:info.title,artist:info.artist,sure:found.sure,offset:found.sure?found.offset:0,bpm:found.sure?found.bpm:song.midiBpm,...extra});
       song.bpm=media.bpm;settings.songMusic=true;settings.songBacking=false;loadTune();setMode("song");renderCoach();save();requestDraw();
       toast(found.sure?"Musique calée. Appuie sur lecture.":"Musique ajoutée, mais je ne suis pas sûr du calage. Ajuste-le dans Réglages.");
     }catch(error){console.error(error);toast("Impossible de lire cette musique. Essaie un fichier MP3.")}
@@ -881,7 +882,7 @@
       const [id,name,artist]=list[k];button.textContent=`Je cherche… ${k+1} sur ${list.length}`;
       try{
         const old=await Media.get(id),hit=(await Files.findCovers(wantedFor(old?.title||(artist?name:""),old?.artist||artist,name)))[0];
-        if(hit?.sure){const cover=await Files.loadCover(hit);if(song?.id===id)await saveMedia({cover,...named(id,media,hit)});else await Media.put(id,{title:"",artist:"",offset:0,...old,cover,...named(id,old,hit)});count++}
+        if(hit?.sure){const cover=await Files.loadCover(hit);if(song?.id===id)await saveMedia({cover,...named(id,media,hit)});else await Media.put(id,{title:"",artist:"",offset:0,...old,cover,...named(id,old,hit)});space.edited(id);count++}
       }catch(error){failed=error.name==="Error"?error.message:"La recherche s’est arrêtée. Vérifie ta connexion.";break}
       await new Promise(ok=>setTimeout(ok,350)); // le catalogue limite le nombre de demandes
     }
@@ -924,6 +925,38 @@
     try{if(media?.cover)image=await createImageBitmap(media.cover);else if(COVERS[song.id])image=await createImageBitmap(await (await fetch(COVERS[song.id])).blob())}catch{/* couleurs par défaut */}
     if(song!==target)return;look={image,colors:Clip.palette(image)};if(clip)requestDraw();
   }
+  // ---------- Mon espace ----------
+  const space=PracticeSpace.create({Library:Core.Library,Media,
+    onStatus:text=>{$("spaceStatus").textContent=text},
+    onChange:async ids=>{
+      if(song&&ids.includes(song.id)){
+        if(!Core.Library.get(song.id))await openSong("happy-birthday",true);
+        else{const had=media?.audio;media=await Media.get(song.id);if(media?.audio!==had&&!media?.audio){stop();song.bpm=song.midiBpm;loadTune()}renderMedia();renderCoach();bringMusic()}
+      }
+      if($("songDialog").open)await renderSongs();
+    }});
+  // La musique et les pistes d'un morceau venu de l'espace arrivent à sa première ouverture.
+  let bringing=null;
+  async function bringMusic(){
+    if(!media?.remote||bringing===song.id||!space.connected())return;const target=song;bringing=song.id;toast("Je télécharge la musique de ce morceau…");
+    try{
+      await space.bring(target.id,(part,remote)=>{
+        if(song!==target)return;const was=playing,at=pos;media={...media,...part,remote};
+        if(part.audio){if(was)stop();const here=was?pos:at;song.bpm=media.bpm||song.midiBpm;if(settings.songMusic)settings.songBacking=false;loadTune();pos=here;renderMedia();renderCoach();requestDraw();if(was)start(true);if(clip&&settings.lyrics)askLyrics();toast(remote?"Musique prête. Les pistes arrivent…":"Musique prête.")}
+        if(part.stems){paintDrawer();if(songMode()&&playing&&mixed())prepareStems();toast("Pistes prêtes.")}
+      });
+    }catch(error){console.warn(error);if(song===target)toast("La musique n’a pas pu être téléchargée. Rouvre le morceau pour réessayer.")}finally{if(bringing===target.id)bringing=null}
+  }
+  function paintSpace(){const on=space.connected();$("spaceForm").hidden=on;$("spaceActions").hidden=!on;$("spaceButton").setAttribute("aria-pressed",String(on))}
+  $("spaceButton").onclick=()=>{paintSpace();$("spaceDialog").showModal()};
+  $("spaceForm").onsubmit=async e=>{
+    e.preventDefault();const field=$("spacePassword"),button=e.submitter;$("spaceStatus").textContent="Je me connecte…";if(button)button.disabled=true;
+    try{await space.connect(field.value);field.value="";paintSpace();await space.sync()}catch(error){if(!space.connected())$("spaceStatus").textContent=error.name==="Error"?error.message:"Pas de connexion. Réessaie."}finally{if(button)button.disabled=false}
+  };
+  $("spaceSync").onclick=()=>{$("spaceStatus").textContent="Je vérifie…";space.sync().catch(()=>paintSpace())};
+  $("spaceLeave").onclick=()=>{space.disconnect();paintSpace();$("spaceStatus").textContent="Déconnecté. Tes morceaux restent sur cet appareil et dans ton espace."};
+  paintSpace();let checked=0;const checkSpace=()=>{if(Date.now()-checked<60000)return;checked=Date.now();space.sync().catch(()=>paintSpace())};
+  document.addEventListener("visibilitychange",()=>{if(!document.hidden)checkSpace()});setTimeout(checkSpace,800);
   // ---------- Paroles ----------
   let sung=null,asking=null;
   // Chaque ligne reçoit les notes chantées à ce moment-là : elles font avancer le remplissage.
@@ -1086,7 +1119,7 @@
   $("musicAdd").onclick=()=>{$("settingsDialog").close();$("musicDialog").showModal()};for(const id of ["pickSong","pickStems"])$(id).onclick=()=>$(id==="pickSong"?"musicInput":"stemsInput").click();
   $("imageAdd").onclick=()=>$("imageInput").click();
   for(const id of ["musicInput","imageInput"])$(id).onchange=e=>{const file=e.target.files[0];e.target.value="";if(file){$("settingsDialog").close();$("musicDialog").close();(id==="musicInput"?attachMusic:attachCover)(file)}};
-  $("musicRemove").onclick=async()=>{stop();await saveMedia({audio:null,stems:null});song.bpm=song.midiBpm;loadTune();renderMedia();renderCoach();requestDraw()};
+  $("musicRemove").onclick=async()=>{stop();await saveMedia({audio:null,stems:null,remote:undefined});song.bpm=song.midiBpm;loadTune();renderMedia();renderCoach();requestDraw()};
   document.querySelectorAll("[data-nudge]").forEach(b=>b.onclick=()=>saveMedia({offset:media.offset+Number(b.dataset.nudge)}));
   $("importButton").onclick=()=>$("midiInput").click();
   $("midiInput").onchange=e=>{const files=[...e.target.files];e.target.value="";if(files.length)importFiles(files)};

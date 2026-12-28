@@ -419,6 +419,7 @@
       const items=this.all().filter(item=>item.id!==id);items.unshift({id,name,data:root.btoa(binary)});
       return{id,name,saved:write(LIBRARY,items)};
     },
+    keep(item){return write(LIBRARY,[...this.all().filter(x=>x.id!==item.id),item])},
     remove(id){write(LIBRARY,this.all().filter(item=>item.id!==id))},
     buffer(item){return Uint8Array.from(root.atob(item.data),c=>c.charCodeAt(0)).buffer},
   };

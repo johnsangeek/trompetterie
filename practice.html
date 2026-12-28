@@ -8,7 +8,7 @@
   <meta name="theme-color" content="#f3efe5" />
   <link rel="icon" href="icons/favicon-32.png?v=84" sizes="32x32" type="image/png" />
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=84" />
-  <link rel="stylesheet" href="practice.css?v=15" />
+  <link rel="stylesheet" href="practice.css?v=16" />
 </head>
 <body>
   <main class="app">
@@ -96,11 +96,19 @@
   </main>
 
   <dialog id="songDialog" class="library" aria-labelledby="songDialogTitle">
-    <header><h2 id="songDialogTitle" tabindex="-1" autofocus>Ma musique</h2><input type="search" id="songSearch" placeholder="Chercher un morceau" aria-label="Chercher un morceau" /><button class="pill" id="coversAll" type="button" hidden>Trouver les pochettes</button><button class="pill" id="importButton" type="button">Importer</button><button class="round" data-close type="button" aria-label="Fermer">×</button></header>
+    <header><h2 id="songDialogTitle" tabindex="-1" autofocus>Ma musique</h2><input type="search" id="songSearch" placeholder="Chercher un morceau" aria-label="Chercher un morceau" /><button class="pill" id="coversAll" type="button" hidden>Trouver les pochettes</button><button class="pill" id="spaceButton" type="button" aria-haspopup="dialog">Mon espace</button><button class="pill" id="importButton" type="button">Importer</button><button class="round" data-close type="button" aria-label="Fermer">×</button></header>
     <input id="midiInput" type="file" accept=".mid,.midi,audio/*,.mp3,.zip,image/*" multiple hidden />
     <section class="hero" id="songHero" hidden><div><small>En ce moment</small><h3 id="heroTitle"></h3><p id="heroInfo"></p><div class="hero-actions"><button class="next ready" id="heroClip" type="button">Lancer le clip</button><button class="next" id="heroPlay" type="button">Jouer en entier</button><button class="next" id="heroTrain" type="button">S’entraîner</button></div></div></section>
     <div id="songList"></div>
-    <p class="tip">Importer accepte un MIDI, avec sa musique MP3 (ou ses pistes .zip) et une image si tu les as. Tes fichiers restent dans ce navigateur. Pour trouver une pochette, seul le nom du morceau est envoyé au catalogue Apple Music. Pour les paroles du clip, le titre, l’artiste et la durée sont envoyés à LRCLIB.</p>
+    <p class="tip">Importer accepte un MIDI, avec sa musique MP3 (ou ses pistes .zip) et une image si tu les as. Tes fichiers restent dans ce navigateur, et dans ton espace privé si tu t’y connectes. Pour trouver une pochette, seul le nom du morceau est envoyé au catalogue Apple Music. Pour les paroles du clip, le titre, l’artiste et la durée sont envoyés à LRCLIB.</p>
+  </dialog>
+
+  <dialog id="spaceDialog" aria-labelledby="spaceTitle">
+    <header><h2 id="spaceTitle">Mon espace</h2><button class="round" data-close type="button" aria-label="Fermer">×</button></header>
+    <p>Tes morceaux, leur musique et leurs pistes, sur tous tes appareils.</p>
+    <form id="spaceForm"><input type="text" name="username" value="moi" autocomplete="username" hidden /><label>Mot de passe<input id="spacePassword" type="password" autocomplete="current-password" required /></label><button class="next ready" type="submit">Me connecter</button></form>
+    <p id="spaceStatus" role="status"></p>
+    <div class="chips-row" id="spaceActions" hidden><button class="pill" id="spaceSync" type="button">Synchroniser</button><button class="pill" id="spaceLeave" type="button">Me déconnecter de cet appareil</button></div>
   </dialog>
 
   <dialog id="musicDialog" aria-labelledby="musicTitle">
@@ -157,11 +165,12 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
   <script src="trumpet-fingering.js?v=93"></script>
-  <script src="practice-core.js?v=10"></script>
+  <script src="practice-core.js?v=11"></script>
   <script src="practice-score.js?v=3"></script>
-  <script src="practice-media.js?v=4"></script>
+  <script src="practice-media.js?v=5"></script>
   <script src="practice-clip.js?v=3"></script>
   <script src="practice-stems.js?v=2"></script>
-  <script src="practice.js?v=17"></script>
+  <script src="practice-space.js?v=1"></script>
+  <script src="practice.js?v=18"></script>
 </body>
 </html>
