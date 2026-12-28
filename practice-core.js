@@ -15,7 +15,7 @@
     const headerLength=view.getUint32(i);i+=4;
     const count=view.getUint16(i+2),division=view.getUint16(i+4);i+=headerLength;
     if(division&0x8000)throw new Error("Ce format de MIDI (SMPTE) n’est pas pris en charge.");
-    let tempo=null,signature=null;const tracks=[];
+    let tempo=null,signature=null;const tracks=[],words=[];
     for(let t=0;t<count&&i<buffer.byteLength;t++){
       const kind=text(4),end=view.getUint32(i)+i+4;i+=4;
       if(kind!=="MTrk"){i=end;continue}
@@ -27,6 +27,7 @@
           const type=view.getUint8(i++),len=vlq(),at=i;
           if(type===0x51&&len===3&&(!tempo||tick<tempo.tick))tempo={tick,us:(view.getUint8(at)<<16)|(view.getUint8(at+1)<<8)|view.getUint8(at+2)};
           if(type===0x58&&len>=2&&(!signature||tick<signature.tick))signature={tick,num:view.getUint8(at),den:2**view.getUint8(at+1)};
+          if(type===0x05&&len)words.push(tick/division); // une syllabe chantée
           if(type===0x03)name=text(len);
           i=at+len;continue;
         }
@@ -38,7 +39,7 @@
       i=end;
       if(notes.length)tracks.push({name,notes:notes.sort((x,y)=>x.beat-y.beat)});
     }
-    return{tracks,bpm:tempo?60000000/tempo.us:120,beatsPerBar:signature?signature.num*4/signature.den:4,signature:signature?`${signature.num}/${signature.den}`:"4/4"};
+    return{tracks,words:words.sort((a,b)=>a-b).filter((b,k,all)=>!k||b-all[k-1]>.03),bpm:tempo?60000000/tempo.us:120,beatsPerBar:signature?signature.num*4/signature.den:4,signature:signature?`${signature.num}/${signature.den}`:"4/4"};
   }
 
   // La trompette ne joue qu'une note à la fois : on garde la plus aiguë de chaque accord.
@@ -77,7 +78,7 @@
   }
 
   // ---- Tonalité ----
-  const lists=song=>[song.melody,song.right,song.left,song.backing].filter(Boolean);
+  const lists=song=>[song.melody,song.right,song.left,song.backing,song.voice].filter(Boolean);
   // Monte ou descend tout le morceau (mélodie et accompagnement) de `by` demi-tons.
   function shiftSong(song,by){if(by)for(const n of new Set(lists(song).flat()))n.midi+=by;return song}
   // Tonalité probable, d'après la durée de chaque note (profils de Krumhansl).
@@ -244,16 +245,33 @@
     }
     return{right,left};
   }
+  // Karaoké : chaque syllabe tombe sur une note chantée, la plus haute de la main droite. On la sort de l'accord.
+  function takeVoice(right,words){
+    if(words.length<12)return[];const groups=onsetGroups(right),voice=[];let k=0;
+    for(const beat of words){while(k<groups.length&&groups[k][0].beat<beat-.06)k++;const g=groups[k];if(g&&Math.abs(g[0].beat-beat)<.06){voice.push(g[g.length-1]);k++}}
+    if(voice.length<words.length*.6)return[];
+    // Une syllabe qui glisse : une note seule, collée à la note chantée et toute proche.
+    const sung=new Set(voice);let last=null;
+    for(const g of groups){const top=g[g.length-1];if(sung.has(top)){last=top;continue}if(!last||g.length>1||Math.abs(top.beat-last.beat-last.dur)>.06||top.midi===last.midi||Math.abs(top.midi-last.midi)>3)continue;voice.push(top);last=top}
+    return voice.sort((a,b)=>a.beat-b.beat);
+  }
+  // Le chant n'est pas du piano : il ne revient dans la main droite que si on le demande.
+  function placeVoice(song,wanted){
+    if(!song.voice?.length)return song;const sung=new Set(song.voice),own=song.right.filter(n=>!sung.has(n));
+    song.right=wanted?[...own,...song.voice].sort((a,b)=>a.beat-b.beat||a.midi-b.midi):own;return song;
+  }
+  const SUNG=/chant|voix|vocal|voice|\bvox\b|singer|paroles|lyrics/i;
   function pianoFromMidi(buffer,meta){
-    const parsed=parseMidi(buffer),tracks=parsed.tracks.map(t=>({...t,notes:t.notes.filter(n=>n.channel!==9)})).filter(t=>t.notes.length);
+    const parsed=parseMidi(buffer),every=parsed.tracks.map(t=>({...t,notes:t.notes.filter(n=>n.channel!==9)})).filter(t=>t.notes.length),singers=every.filter(t=>SUNG.test(t.name)),apart=singers.length>0&&singers.length<every.length;
+    let tracks=apart?every.filter(t=>!singers.includes(t)):every;const most=Math.max(...tracks.map(t=>t.notes.length)),small=apart?tracks.filter(t=>t.notes.length<most*.15):[];tracks=tracks.filter(t=>!small.includes(t)); // un petit effet n'est pas une main
     if(!tracks.length)throw new Error("Aucune note de piano dans ce MIDI.");
     const keys=tracks.filter(t=>/piano|keys|clavier|hand|main|\b[rl]h\b/i.test(t.name)),chosen=keys.length===1||keys.length===2?keys:tracks.length<=2?tracks:null;
     let right,left;
     if(chosen?.length===1)({right,left}=splitHands(chosen[0].notes));
     else if(chosen){const [high,low]=[...chosen].sort((a,b)=>average(b.notes)-average(a.notes));right=high.notes;left=low.notes}
     else{const {lead,others}=pickLead(tracks);right=lead.notes;left=others.reduce((a,b)=>average(b.notes)<average(a.notes)?b:a).notes}
-    const used=new Set([...right,...left]);
-    return{...meta,bpm:parsed.bpm,beatsPerBar:parsed.beatsPerBar,signature:parsed.signature,right,left,backing:tracks.flatMap(t=>t.notes).filter(n=>!used.has(n))};
+    const voice=apart?singers.flatMap(t=>t.notes).sort((a,b)=>a.beat-b.beat):takeVoice(right,parsed.words),used=new Set([...right,...left]);
+    return placeVoice({...meta,bpm:parsed.bpm,beatsPerBar:parsed.beatsPerBar,signature:parsed.signature,right,left,voice,backing:[...tracks,...small].flatMap(t=>t.notes).filter(n=>!used.has(n))},false);
   }
   function pianoFromCatalog(entry,meta){
     const base=songFromCatalog(entry,meta),k=base.bpm/60,bass=(entry.stems||[]).find(s=>!s.isLead&&/bass/i.test(s.instrument||"")&&s.notes?.length);
@@ -298,7 +316,8 @@
   // en évitant de changer sans raison. Un même accord garde toujours la même position de main.
   const HARMONY=[[[0,4,7],0],[[0,3,7],0],[[0,4,7,10],.13],[[0,4,7,11],.13],[[0,3,7,10],.13],[[0,3,6],.12],[[0,5,7],.16]];
   function harmony(song){
-    const heard=[...(song.right||[]).map(n=>[n,1]),...(song.left||[]).map(n=>[n,1]),...song.backing.map(n=>[n,.4])],end=Math.ceil(heard.reduce((m,[n])=>Math.max(m,n.beat+n.dur),0)-.06);
+    const hidden=song.voice?.length&&!song.right.includes(song.voice[0])?song.voice:[]; // le chant aide à reconnaître les accords
+    const heard=[...hidden.map(n=>[n,1]),...(song.right||[]).map(n=>[n,1]),...(song.left||[]).map(n=>[n,1]),...song.backing.map(n=>[n,.4])],end=Math.ceil(heard.reduce((m,[n])=>Math.max(m,n.beat+n.dur),0)-.06);
     if(!heard.length||end<1)return[];
     const weight=Array.from({length:end},()=>new Float64Array(12)),bass=Array.from({length:end},()=>({midi:999,pc:-1}));
     for(const [n,force] of heard)for(let b=Math.max(0,Math.floor(n.beat+.06));b<Math.min(end,n.beat+n.dur-.05);b++){
@@ -405,6 +424,6 @@
   };
   const Store={load:()=>({settings:{},songs:{},last:null,...read(PRACTICE,{})}),save:value=>write(PRACTICE,value)};
 
-  const api={LOW,HIGH,parseMidi,skyline,songFromMidi,songFromCatalog,shiftSong,lowerHighPhrases,keyOf,easiestKey,writeForTrumpet,splitParts,buildPath,buildSegment,buildWholeSong,typicalGap,nextTempo,pianoFromMidi,pianoFromCatalog,splitBars,buildPianoSegment,buildPianoPath,partSignatures,chordName,chordsOf,harmony,chordSong,chordsToLearn,Library,Store};
+  const api={LOW,HIGH,parseMidi,skyline,songFromMidi,songFromCatalog,shiftSong,lowerHighPhrases,keyOf,easiestKey,writeForTrumpet,splitParts,buildPath,buildSegment,buildWholeSong,typicalGap,nextTempo,pianoFromMidi,placeVoice,pianoFromCatalog,splitBars,buildPianoSegment,buildPianoPath,partSignatures,chordName,chordsOf,harmony,chordSong,chordsToLearn,Library,Store};
   if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.PracticeCore=api;
 })(typeof globalThis!=="undefined"?globalThis:window);

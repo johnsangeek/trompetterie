@@ -589,6 +589,7 @@
   function rebuild(keepPosition){
     const data=songData(),by=(data.key||0)-(song.shift||0);Core.shiftSong(song,by);song.shift=data.key||0;
     if(PIANO){
+      Core.placeVoice(song,data.sung);
       parts=Core.splitBars(song,Number(settings.size));path=Core.buildPianoPath(song,parts);twins=Core.partSignatures(song,parts);notes=[...song.right,...song.left];
       chordPart=Core.chordSong(song);document.querySelectorAll("[data-hand=L],[data-hand=R]").forEach(b=>b.hidden=!both());$("hands").hidden=!both()&&!chordPart.right.length;
     }else{
@@ -739,6 +740,8 @@
     if(moved&&stems)stems.setPitch(key);rebuild(true);pos=at;if(moved&&!stems&&songMode()&&musicOn()&&audio)prepareStems();
     save();renderMedia();if(was)start(true);else requestDraw();
   }
+  // Le chant d'un MIDI karaoké est hors de la main droite, sauf si on veut aussi le jouer.
+  $("voiceButton").onclick=()=>{const data=songData(),was=playing||resume;resume=false;stop();const at=pos;data.sung=!data.sung;rebuild(true);pos=at;save();renderMedia();if(was)start(true);else requestDraw()};
   // ---------- Mode facile ----------
   // Les passages trop aigus une octave plus bas, le reste inchangé : ça sonne toujours juste avec la musique.
   const lowered=()=>{
@@ -771,7 +774,7 @@
   };
   let drawerNote="",faders="";
   function paintDrawer(note){
-    if(note!==undefined)drawerNote=note;if(!song)return;if(notes.length)paintEasy();$("lyricsButton").setAttribute("aria-pressed",String(settings.lyrics));if(!$("drawer").hidden&&notes.length)paintKey();
+    if(note!==undefined)drawerNote=note;if(!song)return;if(notes.length)paintEasy();$("voiceButton").hidden=!song.voice?.length;$("voiceButton").setAttribute("aria-pressed",String(Boolean(songData().sung)));$("lyricsButton").setAttribute("aria-pressed",String(settings.lyrics));if(!$("drawer").hidden&&notes.length)paintKey();
     $("speed").value=pct;$("speed").style.setProperty("--at",`${(pct-30)}%`);$("speedNow").textContent=`${pct} %`;$("speedBpm").textContent=`${Math.round(song.bpm*pct/100)} BPM`;
     document.querySelectorAll("[data-clipview]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.clipview===settings.clipView)));
     const list=media?.stems||[],box=$("faders"),tag=song.id+list.map(s=>s.key);$("stemsEmpty").hidden=list.length>0;$("stemPresets").hidden=!list.length;$("stemsNote").textContent=drawerNote;
@@ -824,7 +827,7 @@
     const wanted=now-(tune.currentTime-media.offset)*media.bpm/60*l.spb,gap=wanted-l.t0;l.t0+=Math.abs(gap)>.3?gap:gap*.12;
   }
   // Dans la tonalité du fichier : c'est celle de l'enregistrement.
-  const allNotes=()=>(PIANO?[...song.right,...song.left,...song.backing]:[...song.melody,...song.backing]).map(n=>({...n,midi:n.midi-(song.shift||0)}));
+  const allNotes=()=>(PIANO?[...new Set([...song.right,...song.left,...song.backing,...(song.voice||[])])]:[...song.melody,...song.backing]).map(n=>({...n,midi:n.midi-(song.shift||0)}));
   async function saveMedia(change){
     const id=song.id;media={title:"",artist:"",offset:0,bpm:song.midiBpm,...media,...change};
     try{await Media.put(id,media)}catch{toast("Plus de place dans ce navigateur pour garder ce fichier.")}

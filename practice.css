@@ -110,7 +110,7 @@ button:disabled{opacity:.4;cursor:default}
 .score-on:not(.piano) .stage{grid-column:2/-1}
 @media (min-width:861px){.score-on:not(.piano):not(.clip) .now{grid-column:2/-1;grid-row:stage;align-self:start;justify-self:end;z-index:2;display:flex;align-items:center;gap:16px;height:40px;margin-top:7px;pointer-events:none}.score-on .now strong{font-size:40px}.score-on .now .valves{margin:0;gap:7px}.score-on .now .valves i{width:36px;height:36px;font-size:14px}.score-on .now span{display:none}}
 .score-on #highway{cursor:text}
-#easyButton{left:172px}body:not(.piano) .phase{left:max(50%,330px)}.drawer .easy{margin-top:0}#clipButton{left:104px;background:var(--gold);border-color:var(--gold)}#clipExit{display:none}
+#easyButton{left:172px}body:not(.piano) .phase{left:max(50%,330px)}.drawer .easy{margin-top:0}.drawer .pill[hidden]{display:none}#clipButton{left:104px;background:var(--gold);border-color:var(--gold)}#clipExit{display:none}
 .clip .stage{position:fixed;inset:0;z-index:20;background:#08080d}
 .clip #highway{inset:0;width:100%;height:100%}
 .clip .stage .mini,.clip .phase,.clip .scroll{display:none}

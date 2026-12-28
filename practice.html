@@ -8,7 +8,7 @@
   <meta name="theme-color" content="#f3efe5" />
   <link rel="icon" href="icons/favicon-32.png?v=84" sizes="32x32" type="image/png" />
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=84" />
-  <link rel="stylesheet" href="practice.css?v=14" />
+  <link rel="stylesheet" href="practice.css?v=15" />
 </head>
 <body>
   <main class="app">
@@ -85,6 +85,7 @@
       <h3 class="phone-only">Volume</h3><div class="line phone-only"><input class="vol" type="range" min="0" max="100" step="1" value="100" aria-label="Volume" /></div>
       <div class="clip-only"><h3>Vue</h3><div class="segment" role="group" aria-label="Vue du clip"><button type="button" data-clipview="3d">3D</button><button type="button" data-clipview="flat">À plat</button></div><button class="pill wide" id="lyricsButton" type="button">Paroles</button></div>
       <div class="piano-only"><h3>Tu joues</h3><div class="segment" role="group" aria-label="Main à jouer"><button type="button" data-hand="L">Gauche</button><button type="button" data-hand="R">Droite</button><button type="button" data-hand="B">Les deux</button><button type="button" data-hand="C">Accords</button></div>
+        <button class="pill wide" id="voiceButton" type="button" hidden>Ajouter le chant à la main droite</button>
         <button class="pill wide" id="drawerChords" type="button">Apprendre les accords du morceau</button></div>
       <div class="clip-only"><h3>Tu entends</h3><div class="chips-row"><button class="pill" type="button" data-mix="songMusic">Musique</button><button class="pill" type="button" data-mix="songBacking">Piano</button><button class="pill" type="button" data-mix="songGuide">Ma partie</button><button class="pill" type="button" data-mix="songClick">Métronome</button></div></div>
       <div class="whole-only"><h3>Pistes de la musique</h3>
@@ -156,11 +157,11 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
   <script src="trumpet-fingering.js?v=93"></script>
-  <script src="practice-core.js?v=9"></script>
+  <script src="practice-core.js?v=10"></script>
   <script src="practice-score.js?v=3"></script>
   <script src="practice-media.js?v=4"></script>
   <script src="practice-clip.js?v=3"></script>
   <script src="practice-stems.js?v=2"></script>
-  <script src="practice.js?v=16"></script>
+  <script src="practice.js?v=17"></script>
 </body>
 </html>
