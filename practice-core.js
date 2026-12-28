@@ -76,14 +76,53 @@
       backing:stems.filter(s=>s!==lead&&!s.isLead&&!/drum|batterie|percu/i.test(s.instrument||"")).flatMap(s=>(s.notes||[]).map(n=>convert(n)))};
   }
 
+  // ---- Tonalité ----
+  const lists=song=>[song.melody,song.right,song.left,song.backing].filter(Boolean);
+  // Monte ou descend tout le morceau (mélodie et accompagnement) de `by` demi-tons.
+  function shiftSong(song,by){if(by)for(const n of new Set(lists(song).flat()))n.midi+=by;return song}
+  // Tonalité probable, d'après la durée de chaque note (profils de Krumhansl).
+  const MAJOR=[6.35,2.23,3.48,2.33,4.38,4.09,2.52,5.19,2.39,3.66,2.29,2.88],MINOR=[6.33,2.68,3.52,5.38,2.6,3.53,2.54,4.75,3.98,2.69,3.34,3.17];
+  function keyOf(song){
+    const heard=new Array(12).fill(0);for(const n of new Set(lists(song).flat()))heard[n.midi%12]+=Math.min(n.dur,4);
+    const center=v=>{const m=v.reduce((a,b)=>a+b)/12;return v.map(x=>x-m)},h=center(heard);let best={score:-Infinity,root:0,minor:false};
+    for(const minor of [false,true]){const p=center(minor?MINOR:MAJOR),size=Math.hypot(...p);for(let root=0;root<12;root++){let sum=0;for(let k=0;k<12;k++)sum+=h[(k+root)%12]*p[k];if(sum/size>best.score)best={score:sum/size,root,minor}}}
+    return{root:best.root,minor:best.minor};
+  }
+  // Réglage le plus confortable. Trompette : peu d'aigus, pas de notes hors tessiture, peu d'altérations. Piano : peu de touches noires.
+  function easiestKey(song,{piano=false,alreadyWritten=false}={}){
+    const black=m=>[1,3,6,8,10].includes(((m%12)+12)%12),notes=piano?[...song.right,...song.left]:song.melody;let best=null;
+    for(let key=-6;key<=6;key++)for(const octave of piano?[0]:[0,-1,1]){
+      let cost=0;
+      for(const n of notes){
+        const m=n.midi+key+octave*12+(piano||alreadyWritten?0:2);cost+=black(m)?piano?1:.12:0;if(piano)continue;
+        if(m>72)cost+=((m-72)/3)**2;if(m<60)cost+=((60-m)/3)**2*.7;if(m>HIGH||m<LOW)cost+=8;
+      }
+      cost=cost/notes.length+Math.abs(key)*.01+Math.abs(octave)*.03;if(!best||cost<best.cost-1e-9)best={key,octave,cost};
+    }
+    return{key:best.key,octave:best.octave};
+  }
+
+  // Mode facile : quels passages jouer une octave plus bas. On change d'octave de préférence
+  // pendant les silences, pour que chaque phrase garde sa forme. Rend un booléen par note.
+  function lowerHighPhrases(list){
+    const own=m=>(m>HIGH||m<LOW?60:0)+(Math.max(0,m-73)/2)**2+(Math.max(0,58-m)/2)**2;let cost=[0,3];const from=[];
+    list.forEach((n,i)=>{
+      const p=list[i-1],gap=p?n.beat-p.beat-p.dur:9,change=!p?0:gap>=4?3:gap>=1?10:gap>=.4?16:40,price=[own(n.written),n.written-12<LOW?Infinity:own(n.written-12)+.25],next=[],came=[];
+      for(const s of [0,1]){const move=cost[1-s]+change<cost[s];came.push(move?1-s:s);next.push(Math.min(cost[s],cost[1-s]+change)+price[s])}
+      cost=next;from.push(came);
+    });
+    const low=[];let s=cost[1]<cost[0]?1:0;for(let i=list.length-1;i>=0;i--){low[i]=s===1;s=from[i][s]}return low;
+  }
+
   // Note écrite + octave choisie, ramenée dans la tessiture jouable.
-  function writeForTrumpet(song,{octave=0,alreadyWritten=false}={}){
+  function writeForTrumpet(song,{octave=0,alreadyWritten=false,easy=false}={}){
     const shift=(alreadyWritten?0:2)+octave*12;
-    return song.melody.map(n=>{
-      let written=n.midi+shift;
+    const low=easy?lowerHighPhrases(song.melody.map(n=>({beat:n.beat,dur:n.dur,written:n.midi+shift}))):[];
+    return song.melody.map((n,i)=>{
+      let written=n.midi+shift-(low[i]?12:0);
       while(written>HIGH)written-=12;
       while(written<LOW)written+=12;
-      return{beat:n.beat,dur:n.dur,written,sound:written-2};
+      return{beat:n.beat,dur:n.dur,written,sound:written-2,...(low[i]&&{low:true})};
     });
   }
 
@@ -366,6 +405,6 @@
   };
   const Store={load:()=>({settings:{},songs:{},last:null,...read(PRACTICE,{})}),save:value=>write(PRACTICE,value)};
 
-  const api={LOW,HIGH,parseMidi,skyline,songFromMidi,songFromCatalog,writeForTrumpet,splitParts,buildPath,buildSegment,buildWholeSong,typicalGap,nextTempo,pianoFromMidi,pianoFromCatalog,splitBars,buildPianoSegment,buildPianoPath,partSignatures,chordName,chordsOf,harmony,chordSong,chordsToLearn,Library,Store};
+  const api={LOW,HIGH,parseMidi,skyline,songFromMidi,songFromCatalog,shiftSong,lowerHighPhrases,keyOf,easiestKey,writeForTrumpet,splitParts,buildPath,buildSegment,buildWholeSong,typicalGap,nextTempo,pianoFromMidi,pianoFromCatalog,splitBars,buildPianoSegment,buildPianoPath,partSignatures,chordName,chordsOf,harmony,chordSong,chordsToLearn,Library,Store};
   if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.PracticeCore=api;
 })(typeof globalThis!=="undefined"?globalThis:window);

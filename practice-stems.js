@@ -9,24 +9,42 @@
 
   // Cœur du mélangeur, sans dépendance au navigateur (testé à part).
   class Mixer{
-    constructor(){this.stems=[];this.length=0;this.gains=[];this.targets=[];this.rate=1;this.playing=false;this.ideal=0;this.read=0;this.old=0;this.fade=0;this.until=0;this.peaks=[]}
+    constructor(){this.stems=[];this.length=0;this.gains=[];this.targets=[];this.rate=1;this.pitch=1;this.playing=false;this.ideal=0;this.read=0;this.old=0;this.fade=0;this.until=0;this.peaks=[]}
     load(stems){this.stems=stems;this.length=stems.reduce((m,s)=>Math.max(m,s[0].length),0);this.targets=stems.map((_,k)=>this.targets[k]??1);this.gains=[...this.targets];this.peaks=stems.map(()=>0)}
     seek(at){this.ideal=at;this.read=this.old=Math.round(at);this.fade=0;this.until=SEGMENT}
     mono(at){let v=0;for(let k=0;k<this.stems.length;k++){const [l,r]=this.stems[k];if(at>=0&&at<l.length)v+=(l[at]+r[at])*this.targets[k]}return v}
     // Rejoint la position voulue en sautant là où l'onde ressemble le plus à la suite naturelle.
     splice(){
-      const goal=Math.round(this.ideal),gap=goal-this.read;
-      if(this.rate===1&&Math.abs(gap)<=SEARCH||gap===0)return;
+      const start=Math.floor(this.read),part=this.read-start,goal=Math.round(this.ideal),gap=goal-start;
+      if(this.rate===this.pitch&&Math.abs(gap)<=SEARCH||gap===0)return;
       const count=FADE/NEAR,wanted=new Float32Array(count),span=new Float32Array(2*SEARCH+FADE+1);
-      for(let k=0;k<count;k++)wanted[k]=this.mono(this.read+k*NEAR);
+      for(let k=0;k<count;k++)wanted[k]=this.mono(start+k*NEAR);
       for(let k=0;k<span.length;k++)span[k]=this.mono(goal-SEARCH+k);
       const match=d=>{let dot=0,power=1;for(let k=0;k<count;k++){const v=span[d+k*NEAR];dot+=v*wanted[k];power+=v*v}return dot/Math.sqrt(power)};
       let best=SEARCH,score=match(SEARCH);
       for(let d=0;d<=2*SEARCH;d+=NEAR){const v=match(d);if(v>score){score=v;best=d}}
       for(let d=Math.max(0,best-NEAR+1),end=Math.min(2*SEARCH,best+NEAR-1);d<=end;d++){const v=match(d);if(v>score){score=v;best=d}}
-      this.old=this.read;this.read=goal-SEARCH+best;this.fade=FADE;
+      this.old=this.read;this.read=goal-SEARCH+best+part;this.fade=FADE;
+    }
+    // Changer la hauteur, c'est lire plus ou moins vite ; les raccords gardent la vitesse voulue.
+    bend(left,right){
+      const count=left.length,stems=this.stems,step=this.pitch;
+      const at=(x,i,t)=>{if(i<1||i+2>=x.length)return 0;const a=x[i-1],b=x[i],c=x[i+1],d=x[i+2],e=.5*(c-a),f=a-2.5*b+2*c-.5*d,g=.5*(d-a)+1.5*(b-c);return((g*t+f)*t+e)*t+b};
+      for(let i=0;i<count;i++){
+        if(this.until--<=0){this.splice();this.until=SEGMENT}
+        const a=Math.floor(this.read),s=this.read-a,b=Math.floor(this.old),t=this.old-b,mix=this.fade>0?this.fade/FADE:0;let l=0,r=0;
+        for(let k=0;k<stems.length;k++){
+          const g=this.gains[k]+=(this.targets[k]-this.gains[k])*.002;if(g<.0005)continue;const [x,y]=stems[k];let u=at(x,a,s),v=at(y,a,s);
+          if(mix){u=u*(1-mix)+at(x,b,t)*mix;v=v*(1-mix)+at(y,b,t)*mix}
+          l+=u*g;r+=v*g;if((i&15)===0)this.peaks[k]=Math.max(this.peaks[k]*.985,Math.abs(u+v)*g/65536);
+        }
+        left[i]=l/32768;right[i]=r/32768;this.read+=step;if(this.fade>0){this.old+=step;this.fade--}this.ideal+=this.rate;
+      }
+      if(this.ideal>=this.length)this.playing=false;
     }
     render(left,right){
+      if(this.playing&&this.pitch!==1)return this.bend(left,right);
+      if(this.read%1||this.old%1){this.read=Math.round(this.read);this.old=Math.round(this.old)}
       if(!this.playing)return;const count=left.length,stems=this.stems;
       for(let i=0;i<count;i++){
         if(this.until--<=0){this.splice();this.until=SEGMENT}
@@ -48,7 +66,7 @@
       constructor(){
         super();const m=this.mixer=new Mixer();this.epoch=0;this.count=0;this.alive=true;
         this.port.onmessage=({data})=>{
-          if(data.stems)m.load(data.stems);if(data.gains)m.targets=data.gains;if(data.rate)m.rate=data.rate;
+          if(data.stems)m.load(data.stems);if(data.gains)m.targets=data.gains;if(data.rate)m.rate=data.rate;if(data.pitch)m.pitch=data.pitch;
           if(data.at!==undefined)m.seek(data.at);if(data.playing!==undefined)m.playing=data.playing;if(data.epoch)this.epoch=data.epoch;if(data.close)this.alive=false;
         };
       }
@@ -82,11 +100,19 @@
     const order=k=>NAMES.findIndex(x=>x[0]===k);out.stems.sort((x,y)=>order(x.key)-order(y.key));return out;
   }
 
+  // Un .zip, ou plusieurs fichiers audio reconnus par leur nom ; celui qui n'est pas une piste est la chanson.
+  async function collect(files){
+    const pack=files.find(f=>/\.zip$/i.test(f.name));if(pack)return unzip(pack);const out={music:null,stems:[]};
+    for(const f of files){const last=f.name.replace(/\.[^.]+$/,"").split(/\s+-\s+|[_()[\]]/).filter(x=>x.trim()).pop()||f.name,key=files.length>1&&NAMES.find(x=>x[1].test(last))?.[0];if(key&&!out.stems.some(s=>s.key===key))out.stems.push({key,label:LABELS[key],blob:f});else out.music||=f}
+    if(!out.stems.length)throw new Error("Je ne reconnais pas ces pistes. Nomme-les voix, batterie, basse, piano, guitare ou autres.");
+    const order=k=>NAMES.findIndex(x=>x[0]===k);out.stems.sort((x,y)=>order(x.key)-order(y.key));return out;
+  }
+
   const ready=new WeakMap();
   // Même interface qu'un <audio> : currentTime, playbackRate, play(), pause()…
   async function create(context,stems,onProgress){
     if(!context.audioWorklet)throw new Error("Ce navigateur ne sait pas lire les pistes séparées.");
-    if(!ready.has(context))ready.set(context,context.audioWorklet.addModule("practice-stems.js?v=1"));await ready.get(context);
+    if(!ready.has(context))ready.set(context,context.audioWorklet.addModule("practice-stems.js?v=2"));await ready.get(context);
     const data=[];
     for(const stem of stems){ // une par une : la mémoire reste raisonnable sur téléphone
       onProgress?.(data.length,stems.length);const audio=await context.decodeAudioData(await stem.blob.arrayBuffer()),side=k=>{const from=audio.getChannelData(Math.min(k,audio.numberOfChannels-1)),to=new Int16Array(from.length);for(let i=0;i<to.length;i++){const x=from[i]*32767;to[i]=x>32767?32767:x<-32768?-32768:x}return to};
@@ -102,6 +128,7 @@
       get playbackRate(){return speed},set playbackRate(value){at=place();since=context.currentTime;speed=value;node.port.postMessage({rate:value})},
       play(){since=context.currentTime;running=true;node.port.postMessage({playing:true,epoch:++epoch});return Promise.resolve()},
       pause(){at=place();running=false;node.port.postMessage({playing:false})},
+      setPitch(semitones){node.port.postMessage({pitch:2**(semitones/12)})},
       setGains(gains){node.port.postMessage({gains})},
       close(){running=false;node.port.postMessage({close:true,playing:false,stems:[]});node.disconnect()},
     };
@@ -109,6 +136,6 @@
     return player;
   }
 
-  const api={Mixer,unzip,create,LABELS};
+  const api={Mixer,unzip,collect,create,LABELS};
   if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.PracticeStems=api;
 })(typeof globalThis!=="undefined"?globalThis:this);

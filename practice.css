@@ -110,7 +110,7 @@ button:disabled{opacity:.4;cursor:default}
 .score-on:not(.piano) .stage{grid-column:2/-1}
 @media (min-width:861px){.score-on:not(.piano):not(.clip) .now{grid-column:2/-1;grid-row:stage;align-self:start;justify-self:end;z-index:2;display:flex;align-items:center;gap:16px;height:40px;margin-top:7px;pointer-events:none}.score-on .now strong{font-size:40px}.score-on .now .valves{margin:0;gap:7px}.score-on .now .valves i{width:36px;height:36px;font-size:14px}.score-on .now span{display:none}}
 .score-on #highway{cursor:text}
-#clipButton{left:104px;background:var(--gold);border-color:var(--gold)}#clipExit{display:none}
+#easyButton{left:172px}body:not(.piano) .phase{left:max(50%,330px)}.drawer .easy{margin-top:0}#clipButton{left:104px;background:var(--gold);border-color:var(--gold)}#clipExit{display:none}
 .clip .stage{position:fixed;inset:0;z-index:20;background:#08080d}
 .clip #highway{inset:0;width:100%;height:100%}
 .clip .stage .mini,.clip .phase,.clip .scroll{display:none}
@@ -126,7 +126,7 @@ input[type=range]:not(#seekBar)::-webkit-slider-thumb{-webkit-appearance:none;wi
 input[type=range]:not(#seekBar)::-moz-range-thumb{width:20px;height:20px;border:0;border-radius:50%;background:var(--thumb,var(--ink))}
 .volume{flex:none;display:flex;align-items:center;gap:10px}.volume .vol{width:96px}
 #mute .off,#mute[aria-pressed=true] .on{display:none}#mute[aria-pressed=true] .off{display:inline}#mute[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:#fffaf0}
-#drawerButton{display:none;align-items:center;gap:8px}#drawerButton svg{display:block;transition:transform .2s}.whole #drawerButton{display:flex}.drawer-open #drawerButton svg{transform:rotate(180deg)}
+#drawerButton{display:flex;align-items:center;gap:8px}#drawerButton svg{display:block;transition:transform .2s}.drawer-open #drawerButton svg{transform:rotate(180deg)}
 .drawer{position:fixed;z-index:22;right:max(20px,env(safe-area-inset-right));bottom:calc(98px + env(safe-area-inset-bottom));width:380px;max-height:calc(100dvh - 130px);overflow:auto;overscroll-behavior:contain;padding:0 20px 20px;border-radius:18px;background:rgb(20,21,24);color:#fffaf0;--track:#4a4d52;--thumb:#fffaf0;box-shadow:0 12px 40px rgba(0,0,0,.4)}
 .drawer header{position:sticky;top:0;z-index:1;display:flex;align-items:center;justify-content:space-between;margin:0 -20px;padding:14px 20px 6px;background:rgb(20,21,24)}.drawer h2{margin:0;font:500 28px/1 Miracle,Georgia,serif}
 .drawer h3{display:flex;justify-content:space-between;margin:18px 0 8px;font-size:14px;font-weight:600;color:#c9c8c0}.drawer h3 b{color:#fffaf0}
@@ -137,7 +137,8 @@ input[type=range]:not(#seekBar)::-moz-range-thumb{width:20px;height:20px;border:
 .fader{display:flex;align-items:center;gap:12px;margin-top:6px}.fader .stem{flex:none;width:104px;height:44px;padding:0;border:0;background:none;text-align:left;font-weight:600;font-size:15px;color:#fffaf0}.fader .stem[aria-pressed=false]{color:#96989b;text-decoration:line-through}
 .fader .level{position:relative;flex:1;min-width:0;display:flex}.fader .level i{position:absolute;left:0;right:0;bottom:6px;height:3px;border-radius:2px;background:#8fd3a5;transform:scaleX(var(--peak,0));transform-origin:left}
 .fader .solo{flex:none;width:52px;height:36px;padding:0;border:1px solid #4a4d52;border-radius:18px;background:none;font-size:13px;font-weight:600}.fader .solo[aria-pressed=true]{background:var(--gold);border-color:var(--gold);color:var(--ink)}
-body:not(.clip) .clip-only,body:not(.piano) .piano-only,.phone-only{display:none!important}
+body:not(.clip) .clip-only,body:not(.piano) .piano-only,.phone-only,body:not(.whole) .whole-only{display:none!important}
+.value{flex:1;text-align:center;font-weight:600}#keyLess,#keyMore{font-size:20px}#keyReset[hidden]{display:none}#keyRange+.chips-row{margin-top:12px}
 .clip .bottom .round,.clip #drawerButton{background:rgba(10,10,18,.6);border-color:rgba(255,255,255,.4);color:#fff}.clip .bottom{--track:rgba(255,255,255,.35);--thumb:#fff}
 #chordDialog{max-height:min(780px,calc(100dvh - 24px))}#chordList{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin;padding-bottom:6px}#chordList button{flex:none}
 #chordProgress{margin:0 0 6px;font-weight:600;font-size:14px;color:var(--gold-ink)}#chordSong{flex-basis:100%}
@@ -169,6 +170,10 @@ dialog h3{margin:22px 0 6px;font-size:14px;color:var(--muted)}
 .hero{display:flex;align-items:center;gap:32px;padding:12px 0 8px}.hero .cover{flex:none;width:min(260px,36vw)}.hero>div{min-width:0}
 .hero small{color:#b9bbb2;font-size:14px}.hero h3{margin:6px 0 8px;font:500 clamp(30px,4.4vw,56px)/1.05 Miracle,Georgia,serif;overflow-wrap:anywhere}.hero p{margin:0 0 20px;font-size:15px;color:#d5d3c8}
 .hero-actions{display:flex;flex-wrap:wrap;gap:10px}.hero .next:not(.ready){background:#2b2f2b;border:1px solid #4a4f49}
+.choice{display:block;width:100%;margin-bottom:12px;padding:16px 18px;border:1px solid var(--line);border-radius:14px;background:var(--card);text-align:left;font-size:16px}.choice span{display:block;margin-top:4px;font-size:14px;line-height:1.4;color:var(--muted)}
+#coverForm{display:flex;gap:8px}#coverQuery{flex:1;min-width:0;height:44px;padding:0 16px;border:1px solid var(--line);border-radius:22px;background:var(--card);font-size:16px}
+#coverNote{min-height:20px;margin:12px 0;font-size:14px;color:var(--muted)}#coverResults{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:14px;padding-bottom:20px}
+#coverResults button{padding:0;border:0;background:none;text-align:left;font-size:13px;line-height:1.35}#coverResults img{display:block;width:100%;aspect-ratio:1;margin-bottom:6px;border-radius:8px;object-fit:cover;background:var(--line)}#coverResults small{display:block;color:var(--muted)}
 .tip{margin:24px 0 0;font-size:13px;color:#b9bbb2}
 .media{display:flex;gap:16px;margin-top:20px}.media img{flex:none;width:84px;height:84px;border-radius:8px;object-fit:cover}.media p{margin:4px 0 12px;font-size:13px;line-height:1.45;color:var(--muted)}
 .media-actions,.sync{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.sync{margin-top:12px;font-size:14px}.sync span{margin-right:4px}
@@ -191,13 +196,13 @@ dialog h3{margin:22px 0 6px;font-size:14px;color:var(--muted)}
   .piano .stage,.score-on:not(.piano) .stage{grid-column:auto}.step{order:-2}.coach .tempo{order:-1}.hands{grid-column:1/-1}.hands button{height:34px}
   .top .segment button{padding:0 9px;font-size:13px}#settingsButton{flex:none;width:44px;padding:0;display:grid;place-items:center}#settingsButton span{display:none}#settingsButton svg{display:block}
   .phase{top:6px;padding:4px 14px;font-size:14px}#highway{top:42px;height:calc(100% - 42px)}.scroll{top:50px}.song small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  #clipButton{left:86px}.phase{left:146px;transform:none;max-width:calc(100% - 236px);overflow:hidden;text-overflow:ellipsis}
+  #clipButton{left:86px}#easyButton{left:146px}body:not(.piano) .phase{left:214px;max-width:calc(100% - 232px);padding-inline:10px}.phase{left:146px;transform:none;max-width:calc(100% - 236px);overflow:hidden;text-overflow:ellipsis}
   .mini{top:2px;height:36px;padding:0 12px;font-size:13px}#chordsButton{right:0}
   .modes{grid-column:1/-1;order:-3}.modes button{height:34px}.mix{grid-column:1/-1;gap:6px;flex-wrap:nowrap}.mix .pill{flex:1 1 auto;height:40px;padding:0 4px;font-size:13px;white-space:nowrap}
   .song{column-gap:8px}.song img{width:36px;height:36px}
   .library{padding-inline:16px}.library header{flex-wrap:wrap;gap:8px}.library header input{order:3;width:100%}.library h2{font-size:28px}.library h3{margin-top:22px}
   .tile{width:136px}.shelf{gap:12px}.cover b{font-size:23px}.hero{gap:16px;align-items:flex-start}.hero .cover{width:118px;padding:10px}.hero h3{font-size:27px}.hero p{margin-bottom:12px;font-size:13px}.hero .next{min-height:44px}
-  .phone-only{display:flex!important}h3.phone-only{display:block!important}.volume .vol,.whole #rewind,#drawerButton span{display:none}#drawerButton{width:44px;padding:0;justify-content:center}
+  .phone-only{display:flex!important}h3.phone-only{display:block!important}.volume .vol,#rewind,#drawerButton span{display:none}#drawerButton{width:44px;padding:0;justify-content:center}
   .drawer{left:8px;right:8px;width:auto;bottom:calc(84px + env(safe-area-inset-bottom));max-height:min(62dvh,520px)}
   .bottom{gap:12px;padding:8px 0 10px}.play{width:58px;height:58px}
   .keys{display:none}

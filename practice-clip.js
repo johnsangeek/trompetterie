@@ -182,6 +182,25 @@
     }
   }
 
+  // Les paroles, en haut : la ligne chantée se remplit au fil des notes, la suivante attend dessous.
+  function lyrics(c,s){
+    const {W,H,look}=s,{text,fill,next,alpha}=s.lyrics,size=Math.round(clamp(W*.036,20,38)),small=Math.round(size*.62),room=Math.min(W*.86,900),top=H*(H>W?.105:.085);
+    const shade=c.createLinearGradient(0,0,0,H*.27);shade.addColorStop(0,"rgba(5,5,10,.72)");shade.addColorStop(1,"rgba(5,5,10,0)");c.fillStyle=shade;c.fillRect(0,0,W,H*.27);
+    c.save();c.textBaseline="middle";c.textAlign="left";
+    const rows=(words,font)=>{c.font=font;const list=[];let row="";for(const w of words.split(/\s+/)){const t=row?`${row} ${w}`:w;if(row&&c.measureText(t).width>room){list.push(row);row=w}else row=t}if(row)list.push(row);return list.map(r=>[r,c.measureText(r).width])};
+    let y=top;
+    if(text){
+      const list=rows(text,`700 ${size}px ${FONT}`);let left=fill*list.reduce((a,r)=>a+r[1],0);c.globalAlpha=alpha;c.shadowColor="rgba(0,0,0,.75)";c.shadowBlur=12;
+      for(const [row,width] of list){
+        const x=(W-width)/2;c.fillStyle="rgba(255,250,240,.62)";c.fillText(row,x,y);
+        if(left>0){c.save();c.beginPath();c.rect(x-2,y-size,Math.min(left,width)+2,size*2);c.clip();c.fillStyle=rgba(mix(look.colors[0],[255,255,255],.45),1);c.fillText(row,x,y);c.restore()}
+        left-=width;y+=size*1.22;
+      }
+    }
+    if(next){c.globalAlpha=.6;c.shadowColor="rgba(0,0,0,.75)";c.shadowBlur=8;c.fillStyle="#fffaf0";for(const [row,width] of rows(next,`500 ${small}px ${FONT}`)){c.fillText(row,(W-width)/2,y);y+=small*1.25}}
+    c.restore();
+  }
+
   // Bandes noires de cinéma, seulement quand l'écran est assez large.
   function frame(c,s){if(s.W<s.H*1.4)return;const h=s.H*.045;c.fillStyle="#000";c.fillRect(0,0,s.W,h);if(!s.piano)c.fillRect(0,s.H-h,s.W,h)}
 
@@ -191,10 +210,10 @@
     const scenery={...s,beat:Math.max(0,s.beat+64)};backdrop(c,scenery);sparks(c,scenery);wave(c,s,H*(s.piano?.3:.34),H*.2);
     const first=l.seg.notes.find(n=>n.rel>=s.beat-.01),wait=first?first.rel-s.beat:0,opening=!l.seg.notes.length||s.beat<l.seg.notes[0].rel;
     const alpha=opening&&(!s.playing||wait>4)?1:opening?clamp((wait-2)/2):0;
-    c.globalAlpha=1-alpha*.75;if(!s.piano)trumpet(c,s);else if(s.flat)piano(c,s);else pianoRoad(c,s);if(!opening)chordTitle(c,s,H*.12);c.globalAlpha=1;
+    c.globalAlpha=1-alpha*.75;if(!s.piano)trumpet(c,s);else if(s.flat)piano(c,s);else pianoRoad(c,s);const sung=s.lyrics&&(!opening||s.playing);if(!opening)chordTitle(c,s,H*(s.lyrics?.26:.12));c.globalAlpha=1;if(sung&&alpha<.5)lyrics(c,s);
     if(alpha>0){c.fillStyle=`rgba(5,5,10,${alpha*.45})`;c.fillRect(0,0,W,H)}
     const room=s.piano?s.hit:H*.86;titles(c,s,alpha,room*(H>W?.14:.09),room);
-    if(s.message){c.textAlign="center";c.textBaseline="middle";c.font=`700 ${Math.min(22,W*.05)}px ${FONT}`;c.fillStyle="#fff";c.shadowColor="rgba(0,0,0,.8)";c.shadowBlur=12;c.fillText(s.message,W/2,alpha>.5?(s.piano?room*.93:H*(H>W?.84:.89)):H*.13);c.shadowBlur=0}
+    if(s.message){c.textAlign="center";c.textBaseline="middle";c.font=`700 ${Math.min(22,W*.05)}px ${FONT}`;c.fillStyle="#fff";c.shadowColor="rgba(0,0,0,.8)";c.shadowBlur=12;c.fillText(s.message,W/2,alpha>.5?(s.piano?room*.93:H*(H>W?.84:.89)):H*(sung?.25:.13));c.shadowBlur=0}
     frame(c,s);
   }
 

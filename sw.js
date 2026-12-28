@@ -1,6 +1,6 @@
 "use strict";
 
-const CACHE_NAME = "trumpet-trainer-v156";
+const CACHE_NAME = "trumpet-trainer-v159";
 const CORE_ASSETS = [
   "./",
   "./index.html",
@@ -124,6 +124,8 @@ self.addEventListener("activate", (event) => {
 // meantime, which matters more right now.)
 self.addEventListener("fetch", (event) => {
   if (event.request.method !== "GET") return;
+  // Recherche de pochettes : rien à garder ici, l'image choisie est déjà enregistrée par la page.
+  if (/(^|\.)(itunes\.apple|mzstatic)\.com$/.test(new URL(event.request.url).hostname)) return;
 
   event.respondWith(
     fetch(event.request)

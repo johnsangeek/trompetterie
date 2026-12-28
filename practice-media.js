@@ -3,7 +3,9 @@
 // Musique et pochettes de l'Entraînement.
 // - tags : titre, artiste et pochette contenus dans un MP3 (ID3v2)
 // - align : trouve où commence la partition dans l'enregistrement, et son vrai tempo
-// - Media : garde le tout dans ce navigateur (IndexedDB). Rien n'est envoyé ailleurs.
+// - Media : garde le tout dans ce navigateur (IndexedDB). Aucun fichier n'est envoyé ailleurs.
+// - Lyrics : cherche les paroles minutées (seuls le titre, l'artiste et la durée partent, vers LRCLIB)
+// - Covers : cherche une pochette d'après le nom du morceau (seul le nom part, vers le catalogue Apple Music)
 (function(root){
   // ---------- Étiquettes ----------
   function tags(buffer){
@@ -116,6 +118,52 @@
     },
   };
 
+  // ---------- Recherche de pochette ----------
+  const words=t=>t.normalize("NFD").replace(/[\u0300-\u036f'’`´]/g,"").toLowerCase().replace(/&/g," and ").split(/[^\p{L}\p{N}]+/u).filter(w=>w&&w!=="and"&&w!=="the");
+  const NOISE=/^(chant|voix|vocals?|voice|trompette|trumpet|piano|pistes|stems|midi|score|partition|partie|accords|chords|melodie|melody|lead|sheet|easy|solo|version|for|pour|la|le|a|bb|sib|music|musique|full|final|[0-9a-f]{16,}|\d{1,2})$/;
+  // « Artiste - Titre - chant trompette.mid » devient {artist,title}.
+  function guess(name){
+    const clean=name.replace(/\.(midi?|mp3|m4a|wav|flac|ogg|zip)$/i,"").replace(/_/g," ").replace(/[([][^)\]]*(official|video|audio|lyrics?|hq|hd|midi|karaoke|instrumental|feat|ft\.|remaster|\d{4}|\d+)[^)\]]*[)\]]/gi," ");
+    const pieces=clean.split(/\s+[-–—]\s+/).map(p=>p.trim()).filter(p=>{const w=words(p);return w.length&&!w.every(x=>NOISE.test(x))});
+    return pieces.length>1?{artist:pieces[0],title:pieces[1]}:{artist:"",title:pieces[0]||clean.trim()};
+  }
+  const FAKE=/karaoke|tribute|originally|made famous|in the style|cover|remix|instrumental|backing|lullaby|8.?bit|sped|slowed|piano version|ringtone|workout/i,OTHER=/\b(live|remix|mix|acoustic|demo|edit)\b|greatest|best of|hits|now that|various|anthology|collection|essential|\bversion\b|\btake \d/i;
+  const share=(wanted,found)=>{const w=words(wanted),f=new Set(words(found));return w.length?w.filter(x=>f.has(x)).length/w.length:0};
+  // Note une réponse du catalogue. `sure` : titre et artiste reconnus, on peut choisir la pochette sans demander.
+  function rate(r,want){
+    const text=`${r.trackName} ${r.collectionName} ${r.artistName}`,asked=`${want.artist} ${want.title}`,fake=FAKE.test(text)&&!FAKE.test(asked),other=OTHER.test(text)&&!OTHER.test(asked);
+    const fit=(artist,title)=>({a:artist?share(artist,r.artistName):0,t:share(title,r.trackName)}),one=fit(want.artist,want.title),two=want.artist?fit(want.title,want.artist):one,{a,t}=two.a+two.t>one.a+one.t?two:one;
+    const extra=Math.max(0,words(r.trackName.replace(/[([].*?[)\]]/g,"")).length-words(want.title).length);
+    return{score:t*2+a*2-(fake?2:0)-(other?.4:0)-extra*.1,sure:t===1&&a>=.6&&!fake};
+  }
+  async function findCovers(want){
+    const wanted=typeof want==="string"?guess(want):want,term=words(`${wanted.artist} ${wanted.title}`).join(" ");if(!term)return[];
+    const stop=new AbortController(),timer=setTimeout(()=>stop.abort(),10000);
+    try{
+      const answer=await fetch(`https://itunes.apple.com/search?${new URLSearchParams({term,media:"music",entity:"song",limit:"25",country:"FR"})}`,{signal:stop.signal,credentials:"omit",referrerPolicy:"no-referrer"});
+      if(!answer.ok)throw new Error("Le catalogue de pochettes ne répond pas. Réessaie dans une minute.");
+      const seen=new Set(),list=(await answer.json()).results.filter(r=>r.artworkUrl100&&r.trackName&&r.artistName).map((r,k)=>({title:r.trackName,artist:r.artistName,album:r.collectionName||"",thumb:r.artworkUrl100.replace(/\/\d+x\d+bb/,"/200x200bb"),url:r.artworkUrl100.replace(/\/\d+x\d+bb/,"/600x600bb"),k,...rate({collectionName:"",...r},wanted)}));
+      return list.sort((x,y)=>y.score-x.score||x.k-y.k).filter(r=>!seen.has(r.url)&&seen.add(r.url));
+    }finally{clearTimeout(timer)}
+  }
+  // Paroles minutées : « [mm:ss.cc] texte » par ligne.
+  function parseLyrics(text){
+    const list=[];for(const row of String(text||"").split(/\r?\n/)){const words=row.replace(/\[[^\]]*\]|<\d[^>]*>/g,"").trim();for(const m of row.matchAll(/\[(\d+):(\d+(?:[.:]\d+)?)\]/g))list.push({t:m[1]*60+Number(m[2].replace(":",".")),text:words})}
+    return list.sort((a,b)=>a.t-b.t);
+  }
+  // Même titre, même artiste et même durée (2 s près) : sinon c'est une autre version, et tout serait décalé.
+  async function findLyrics({title,artist,seconds}){
+    if(!title||!artist)return null;const stop=new AbortController(),timer=setTimeout(()=>stop.abort(),12000);
+    const ask=async(path,query)=>{const answer=await fetch(`https://lrclib.net/api/${path}?${new URLSearchParams(query)}`,{signal:stop.signal,credentials:"omit",referrerPolicy:"no-referrer"});if(answer.status===404)return null;if(!answer.ok)throw new Error("Le service des paroles ne répond pas.");return answer.json()};
+    const good=r=>r?.syncedLyrics&&Math.abs(r.duration-seconds)<=2&&rate({collectionName:"",trackName:r.trackName||"",artistName:r.artistName||""},{title,artist}).sure;
+    try{
+      let hit=await ask("get",{track_name:title,artist_name:artist,duration:String(Math.round(seconds))});
+      if(!good(hit))hit=(await ask("search",{track_name:title,artist_name:artist})||[]).filter(good).sort((a,b)=>Math.abs(a.duration-seconds)-Math.abs(b.duration-seconds))[0];
+      const list=hit?parseLyrics(hit.syncedLyrics):[];return list.length?list:null;
+    }finally{clearTimeout(timer)}
+  }
+  async function loadCover(found){const answer=await fetch(found.url,{credentials:"omit",referrerPolicy:"no-referrer"});if(!answer.ok)throw new Error("Image introuvable.");return smallCover(await answer.blob())}
+
   // Image ramenée à 600 px : une pochette reste nette et légère.
   async function smallCover(blob){
     const image=await createImageBitmap(blob),side=Math.min(image.width,image.height),size=Math.min(600,side),canvas=document.createElement("canvas");canvas.width=canvas.height=size;
@@ -130,6 +178,6 @@
     const ratio=audio.sampleRate/RATE,out=new Float32Array(Math.floor(pcm.length/ratio));for(let i=0;i<out.length;i++)out[i]=pcm[Math.floor(i*ratio)];return out;
   }
 
-  const api={tags,align,Media,smallCover,decode,RATE};
+  const api={tags,align,Media,smallCover,decode,guess,rate,findCovers,loadCover,parseLyrics,findLyrics,RATE};
   if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.PracticeMedia=api;
 })(typeof globalThis!=="undefined"?globalThis:window);

@@ -11,7 +11,7 @@
   const store=Core.Store.load(),query=new URLSearchParams(location.search);
   const PIANO=(query.get("instrument")||store.instrument)==="piano";store.instrument=PIANO?"piano":"trumpet";
   // Au piano les boucles s'enchaînent sans pause ; à la trompette il faut respirer.
-  const DEFAULTS={size:PIANO?"4":"4bars",guide:"duo",startPct:"50",climb:"10",every:"4",rest:"0",metronome:true,backing:false,auto:false,view:"fall",mode:"train",songPct:100,songMusic:true,songBacking:true,songGuide:false,songClick:false,clipView:"3d"};
+  const DEFAULTS={size:PIANO?"4":"4bars",guide:"duo",startPct:"50",climb:"10",every:"4",rest:"0",metronome:true,backing:false,auto:false,view:"fall",mode:"train",songPct:100,songMusic:true,songBacking:true,lyrics:true,songGuide:false,songClick:false,clipView:"3d"};
   const SIZES=PIANO?[["1","1 mesure"],["2","2 mesures"],["4","4 mesures"]]:[["4bars","4 mesures"],["phrase","Par phrase"],["3","3 notes"],["5","5 notes"],["8","8 notes"],["bar","1 mesure"]];
   const HANDS={R:"main droite",L:"main gauche",B:"deux mains",C:"partie d’accords"};
   const HAND_COLORS={R:["#7cc9e8","#1f7197"],L:["#f2bd4e","#99660a"]};
@@ -197,11 +197,12 @@
   }
 
   // Repart de la position affichée ; au début de l'étape, c'est une boucle normale.
-  function start(){
+  // quick : on vient de se déplacer dans le morceau, ça repart sans décompte.
+  function start(quick=false){
     if(!segment)return;ensureAudio();silence();accuracy=null;
     const rel=pos-segment.start,from=!songMode()&&rel<=segment.notes[0].rel+.02||rel<.1||rel>=segment.length-.1?0:Math.floor(rel+.1);
     gen={count:from&&lastKind==="play"?1:0,plays:gen?.plays||0,pct};
-    const entry=segment.notes.find(n=>n.rel>=from),lead=clip&&entry&&entry.rel-from>=leadBeats()?0:leadBeats(); // en clip, l'intro sert de décompte
+    const entry=segment.notes.find(n=>n.rel>=from),lead=quick&&songMode()||clip&&entry&&entry.rel-from>=leadBeats()?0:leadBeats(); // en clip, l'intro sert de décompte
     loops=[makeLoop(segment,step,audio.currentTime+.12,lead,from)];
     armTune();playing=true;current=null;shownNote=undefined;clock=audio.currentTime;clockAt=performance.now();
     document.body.classList.add("playing");$("play").setAttribute("aria-label","Pause");
@@ -238,10 +239,10 @@
     pos=Math.max(whole.start,Math.min(whole.start+whole.length-.05,beat));
     const k=partAt(pos);
     if(!songMode()&&(k<step.from||k>step.to)){showStep({from:k,to:k,hand:step.hand},true);gen=null;renderCoach()}
-    previewCrossed();requestDraw();clearTimeout(restTimer);restTimer=setTimeout(rest,550);
+    previewCrossed();requestDraw();clearTimeout(restTimer);restTimer=setTimeout(rest,160);
   }
   // Fin du geste : si ça jouait avant, ça repart d'ici.
-  function rest(){if(dragging||glide)return;if(resume){resume=false;start()}}
+  function rest(){if(dragging||glide)return;if(resume){resume=false;start(true)}}
   // Fait entendre la note qui passe sur la ligne, si le défilement est assez lent.
   function previewCrossed(){
     const rel=pos-whole.start,list=whole.notes;let lo=0,hi=list.length;while(lo<hi){const mid=lo+hi>>1;if(list[mid].rel<=rel)lo=mid+1;else hi=mid}
@@ -325,7 +326,7 @@
     if(judging()&&accuracy!==null)$("climbText").textContent+=` · ${accuracy} % juste`;
     $("nextStep").textContent=stepAfter(step)?"C’est bon, étape suivante":"Valider le morceau";
     $("nextStep").classList.toggle("ready",pct>=100&&plays>=2);
-    $("chainCount").textContent=count;$("chainLess").disabled=count<=1;$("chainMore").disabled=step.to>=parts.length-1;
+    paintDrawer();$("chainCount").textContent=count;$("chainLess").disabled=count<=1;$("chainMore").disabled=step.to>=parts.length-1;
   }
   const paintHands=()=>document.querySelectorAll("[data-hand]").forEach(b=>{b.setAttribute("aria-pressed",String(b.dataset.hand===step.hand));if(b.dataset.hand==="B")b.textContent=both()?"Les deux":"Tout"});
   // Une couleur par partie (en général 4 mesures) : la même sur les doigtés, le numéro et la partition.
@@ -416,7 +417,7 @@
     if(clip){
       const l=view[0];pps=(H*.55)/2.6;if(PIANO)layoutKeys();const beat=(now-l.t0)/l.spb;
       Clip.paint(c,{W,H,now,loop:l,beat,beatsPerBar:song.beatsPerBar,playing,piano:PIANO,flat:settings.clipView==="flat",chord:chordNames(),hit,pps,keys,look,level:levels(),samples:playing?wave:null,
-        title:songTitle(),artist:media?.artist||artistOf(song.id),name:PIANO?m=>NAMES[m%12]:name,valves,
+        lyrics:lyricsAt(whole.start+beat),title:songTitle(),artist:media?.artist||artistOf(song.id),name:PIANO?m=>NAMES[m%12]:name,valves,
         message:!playing?"":beat<l.from?String(Math.ceil(l.from-beat)):/^À toi/.test($("phase").textContent)?$("phase").textContent:""});
       if(PIANO){const {lit,soon}=litKeys(view,now);paintKeys(hit,lit,soon)}
       paintMeters();paintScroll();if(playing)requestDraw();return;
@@ -586,12 +587,12 @@
 
   // ---------- Morceaux ----------
   function rebuild(keepPosition){
-    const data=songData();
+    const data=songData(),by=(data.key||0)-(song.shift||0);Core.shiftSong(song,by);song.shift=data.key||0;
     if(PIANO){
       parts=Core.splitBars(song,Number(settings.size));path=Core.buildPianoPath(song,parts);twins=Core.partSignatures(song,parts);notes=[...song.right,...song.left];
       chordPart=Core.chordSong(song);document.querySelectorAll("[data-hand=L],[data-hand=R]").forEach(b=>b.hidden=!both());$("hands").hidden=!both()&&!chordPart.right.length;
     }else{
-    notes=Core.writeForTrumpet(song,{octave:Number(data.octave),alreadyWritten:data.alreadyWritten});
+    notes=Core.writeForTrumpet(song,{octave:Number(data.octave),alreadyWritten:data.alreadyWritten,easy:data.easy});
     parts=Core.splitParts(notes,["bar","phrase","4bars"].includes(settings.size)?settings.size:Number(settings.size),song.beatsPerBar);path=Core.buildPath(parts.length);
     }
     const saved=keepPosition?step:data.step[settings.size],valid=saved&&saved.to<parts.length&&saved.from<=saved.to;
@@ -609,8 +610,9 @@
         loaded=(PIANO?Core.pianoFromCatalog:Core.songFromCatalog)(await response.json(),{id,name:id});
       }
       const kept=await Media.get(id).catch(()=>null);
-      stop();song=loaded;song.midiBpm=song.bpm;media=kept||null;if(media?.audio)song.bpm=media.bpm;loadTune();store[PIANO?"lastPiano":"last"]=id;pps=0;rebuild(false);
-      $("songName").textContent=song.name;renderMedia();
+      stop();song=loaded;song.midiBpm=song.bpm;media=kept||null;if(media?.audio){song.bpm=media.bpm;if(settings.songMusic)settings.songBacking=false}else if(settings.songMusic)settings.songBacking=true;loadTune(); // sans vraie musique, les accords accompagnent
+      store[PIANO?"lastPiano":"last"]=id;pps=0;rebuild(false);
+      $("songName").textContent=song.name;renderMedia();if(clip&&settings.lyrics)askLyrics();
       document.title=`${song.name} — Entraînement`;songData().total={...songData().total,[settings.size]:parts.length};save();if(!keepOpen)$("songDialog").close();return true;
     }catch(error){toast(error.message||"Impossible d’ouvrir ce morceau.");return false}
   }
@@ -618,7 +620,8 @@
     try{
       const buffer=await file.arrayBuffer();(PIANO?Core.pianoFromMidi:Core.songFromMidi)(buffer,{}); // vérifie avant d'enregistrer
       const item=Core.Library.add(file.name,buffer);
-      if(item.saved)return await openSong(item.id,true);toast("Plus de place dans ce navigateur : supprime un MIDI et réessaie.");
+      if(item.saved){const opened=await openSong(item.id,true);if(opened&&!PIANO&&song.backing.length){settings.backing=true;save();renderCoach()}return opened}
+      toast("Plus de place dans ce navigateur : supprime un MIDI et réessaie.");
     }catch(error){toast(error.message||"Impossible de lire ce MIDI.")}
   }
   function progressOf(id){
@@ -652,7 +655,7 @@
     const label=document.createElement("b"),dots=document.createElement("span");label.textContent=title;dots.innerHTML=[1,2,4].map(bit=>`<i class="${(hash>>8)&bit?"on":""}"></i>`).join("");box.append(dots,label);return box;
   }
   async function renderSongs(){
-    const known=await Media.covers().catch(()=>new Map());coverUrls.forEach(URL.revokeObjectURL);coverUrls=[];
+    const known=await Media.covers().catch(()=>new Map());coverUrls.forEach(URL.revokeObjectURL);coverUrls=[];missing=lacksCover(known);if(!hunting)$("coversAll").hidden=!missing.length;
     const list=$("songList"),word=$("songSearch").value.trim().toLowerCase(),plain=t=>t.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();list.innerHTML="";
     const card=([id,title,artist],mine)=>{
       const extra=known.get(id),who=extra?.artist||artist||"",version=mine?versionOf(id):null,box=document.createElement("div"),open=document.createElement("button"),name=document.createElement("strong"),info=document.createElement("small");
@@ -691,11 +694,11 @@
   function loadTune(){
     if(stems){stems.close();stems=null}stemsBusy=null;if(element){element.pause();element.removeAttribute("src");element.load()}
     if(tuneUrl)URL.revokeObjectURL(tuneUrl);tuneUrl="";tuneState="off";if(!media?.audio)return;
-    tuneUrl=URL.createObjectURL(media.audio);element||=new Audio();tune=element;tune.preload="auto";tune.src=tuneUrl;tune.preservesPitch=tune.webkitPreservesPitch=true;if(songMode()&&!neutral())prepareStems();
+    tuneUrl=URL.createObjectURL(media.audio);element||=new Audio();tune=element;tune.preload="auto";tune.src=tuneUrl;tune.preservesPitch=tune.webkitPreservesPitch=true;if(songMode()&&mixed())prepareStems();
   }
   function armTune(){
     if(!musicOn()){if(tuneState!=="off"){tune.pause();tuneState="off"}return}
-    wireTune();if(!neutral())prepareStems();
+    wireTune();prepareStems();if(stems&&tune!==stems){element.pause();tune=stems}if(song.shift&&!stems){element.pause();tuneState="off";return} // la musique revient dès qu'elle est dans la bonne tonalité
     tuneGain.gain.cancelScheduledValues(0);tuneGain.gain.value=0;tune.playbackRate=pct/100;tuneState="wait";
     // Le téléphone n'autorise le son que pendant l'appui : on lance muet, puis on attend le bon moment.
     if(tune===element)tune.play().then(()=>{if(tuneState==="wait")element.pause()}).catch(()=>{});
@@ -709,22 +712,62 @@
   // ---------- Pistes séparées ----------
   // Tant que tout est à fond, on garde le fichier d'origine ; les pistes ne sont décodées qu'au premier réglage.
   const levelsOf=()=>songData().stems||={},levelOf=key=>levelsOf()[key]??1,neutral=()=>!media?.stems||media.stems.every(s=>levelOf(s.key)===1);
-  const applyLevels=()=>stems?.setGains(media.stems.map(s=>levelOf(s.key)**2));
+  const applyLevels=()=>{if(stems?.kind==="pistes")stems.setGains(media.stems.map(s=>levelOf(s.key)**2))};
+  // Il faut le mélangeur dès qu'une piste est réglée ou que la tonalité change.
+  const mixed=()=>Boolean(song.shift)||!neutral();
   async function prepareStems(){
-    if(stems||stemsBusy||!media?.stems)return;const job=stemsBusy={},target=song;wireTune();paintDrawer("Je prépare les pistes…");
+    // Les pistes seulement si l'une est réglée ; sinon la musique d'un bloc, pour s'y déplacer sans attente.
+    const kind=media?.stems&&!neutral()?"pistes":"tout";if(!media?.audio||stems&&(stems.kind===kind||stems.kind==="pistes")||stemsBusy?.kind===kind)return;
+    const job=stemsBusy={kind},target=song,sources=kind==="pistes"?media.stems:[{key:"tout",blob:media.audio}],word=kind==="pistes"?"les pistes":"la musique",quiet=!mixed();wireTune();if(!quiet)paintDrawer(`Je prépare ${word}…`);if(song.shift&&!stems)toast(`Je mets ${word} dans la nouvelle tonalité…`);
     try{
-      const player=await Stems.create(audio,media.stems,(k,n)=>{if(stemsBusy===job)paintDrawer(`Je prépare les pistes… ${k+1} sur ${n}`)});
+      const player=await Stems.create(audio,sources,(k,n)=>{if(stemsBusy===job&&!quiet)paintDrawer(`Je prépare ${word}…${n>1?` ${k+1} sur ${n}`:""}`)});
       if(stemsBusy!==job||song!==target){player.close();return}
-      stems=player;stems.node.connect(tuneGain);applyLevels();element.pause();tune=stems;tuneState="off";if(playing)armTune();paintDrawer("");
-    }catch(error){console.error(error);if(stemsBusy===job)paintDrawer("Impossible de lire les pistes sur cet appareil.")}
+      const before=stems;stemsBusy=null;player.kind=kind;stems=player;stems.setPitch(song.shift||0);stems.node.connect(tuneGain);applyLevels();
+      if(!mixed()&&playing&&tune===element)return; // rien à changer à l'oreille : on basculera au prochain départ
+      element.pause();tune=stems;tuneState="off";before?.close();if(playing)armTune();paintDrawer("");
+    }catch(error){console.error(error);if(stemsBusy===job&&!quiet){paintDrawer(`Impossible de préparer ${word} sur cet appareil.`);if(song.shift)toast("La vraie musique ne peut pas changer de tonalité sur cet appareil. Coupe « Musique » pour garder l’accompagnement.")}}
   }
   function setLevels(change){
     Object.assign(levelsOf(),change);save();if(!settings.songMusic&&media.audio){settings.songMusic=true;settings.songBacking=false;if(playing)armTune();renderCoach()}
-    if(stems)applyLevels();else if(!neutral())prepareStems();paintDrawer();
+    if(stems?.kind==="pistes")applyLevels();else if(!neutral())prepareStems();paintDrawer();
   }
+  // ---------- Tonalité ----------
+  function setKey({key=songData().key||0,octave=Number(songData().octave)||0}){
+    if(!song)return;const data=songData();key=Math.max(-6,Math.min(6,key));if(key===(data.key||0)&&octave===Number(data.octave))return;
+    const was=playing||resume,moved=key!==(data.key||0);resume=false;stop();const at=pos;data.key=key;data.octave=String(octave);
+    if(moved&&stems)stems.setPitch(key);rebuild(true);pos=at;if(moved&&!stems&&songMode()&&musicOn()&&audio)prepareStems();
+    save();renderMedia();if(was)start(true);else requestDraw();
+  }
+  // ---------- Mode facile ----------
+  // Les passages trop aigus une octave plus bas, le reste inchangé : ça sonne toujours juste avec la musique.
+  const lowered=()=>notes.filter((n,i)=>n.low&&!notes[i-1]?.low).length;
+  function paintEasy(){
+    const on=!PIANO&&Boolean(songData().easy);document.querySelectorAll("[data-easy]").forEach(b=>b.setAttribute("aria-pressed",String(on)));
+    if(PIANO||!on){$("easyNote").textContent="Joue les passages trop aigus une octave plus bas. Le reste ne bouge pas.";return}
+    const count=lowered(),top=notes.reduce((a,n)=>Math.max(a,n.written),0);$("easyNote").textContent=count?`${count} passage${count>1?"s":""} une octave plus bas. Ta note la plus haute : ${name(top)}.`:"Rien de trop aigu dans ce morceau.";
+  }
+  document.querySelectorAll("[data-easy]").forEach(b=>b.onclick=()=>{
+    if(!song||PIANO)return;const data=songData(),was=playing||resume;resume=false;stop();const at=pos;data.easy=!data.easy;rebuild(true);pos=at;save();
+    if($("drawer").hidden)toast(data.easy?lowered()?"Mode facile : les passages trop aigus descendent d’une octave.":"Ce morceau n’a rien de trop aigu.":"Mode facile coupé.");if(was)start(true);else requestDraw();
+  });
+  function paintKey(){
+    const data=songData(),key=data.key||0,octave=PIANO?0:Number(data.octave)||0,{root,minor}=Core.keyOf(song),seen=PIANO||data.alreadyWritten?0:2;
+    $("keyNow").textContent=`${NAMES[(root+seen)%12]} ${minor?"mineur":"majeur"}`;
+    $("keyShift").textContent=key?`${key>0?"+":"−"}${Math.abs(key)} demi-ton${Math.abs(key)>1?"s":""}`:"Comme l’original";$("keyLess").disabled=key<=-6;$("keyMore").disabled=key>=6;$("keyReset").hidden=!key&&!octave;
+    document.querySelectorAll("[data-octave]").forEach(b=>b.setAttribute("aria-pressed",String(Number(b.dataset.octave)===octave)));
+    if(PIANO){$("keyRange").textContent="";return}
+    const all=notes.map(n=>n.written),low=song.melody.some(n=>n.midi+(data.alreadyWritten?0:2)+octave*12<Core.LOW),out=song.melody.filter(n=>{const m=n.midi+(data.alreadyWritten?0:2)+octave*12;return m>Core.HIGH||m<Core.LOW}).length;
+    $("keyRange").textContent=`De ${name(Math.min(...all))} à ${name(Math.max(...all))}.${out?` ${out} note${out>1?"s":""} hors de la trompette, jouée${out>1?"s":""} une octave ${low?"plus haut":"plus bas"}.`:""}`;
+  }
+  $("keyLess").onclick=()=>setKey({key:(songData().key||0)-1});$("keyMore").onclick=()=>setKey({key:(songData().key||0)+1});$("keyReset").onclick=()=>setKey({key:0,octave:0});
+  document.querySelectorAll("[data-octave]").forEach(b=>b.onclick=()=>setKey({octave:Number(b.dataset.octave)}));
+  $("keyEasy").onclick=()=>{
+    const data=songData(),now=data.key||0;Core.shiftSong(song,-song.shift);const best=Core.easiestKey(song,{piano:PIANO,alreadyWritten:data.alreadyWritten});Core.shiftSong(song,song.shift);
+    if(best.key===now&&(PIANO||best.octave===Number(data.octave)))toast("Tu es déjà dans la tonalité la plus facile.");else setKey(PIANO?{key:best.key}:best);
+  };
   let drawerNote="",faders="";
   function paintDrawer(note){
-    if(note!==undefined)drawerNote=note;if(!song)return;
+    if(note!==undefined)drawerNote=note;if(!song)return;if(notes.length)paintEasy();$("lyricsButton").setAttribute("aria-pressed",String(settings.lyrics));if(!$("drawer").hidden&&notes.length)paintKey();
     $("speed").value=pct;$("speed").style.setProperty("--at",`${(pct-30)}%`);$("speedNow").textContent=`${pct} %`;$("speedBpm").textContent=`${Math.round(song.bpm*pct/100)} BPM`;
     document.querySelectorAll("[data-clipview]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.clipview===settings.clipView)));
     const list=media?.stems||[],box=$("faders"),tag=song.id+list.map(s=>s.key);$("stemsEmpty").hidden=list.length>0;$("stemPresets").hidden=!list.length;$("stemsNote").textContent=drawerNote;
@@ -749,20 +792,21 @@
   }
   const isSolo=key=>media.stems.length>1&&media.stems.every(s=>s.key===key?levelOf(s.key)>0:levelOf(s.key)===0);
   function paintMeters(){
-    if($("drawer").hidden)return;[...$("faders").children].forEach((row,k)=>row.style.setProperty("--peak",String(playing&&stems&&tuneState==="on"?Math.min(1,(stems.peaks[k]||0)*1.4):0)));
+    if($("drawer").hidden)return;[...$("faders").children].forEach((row,k)=>row.style.setProperty("--peak",String(playing&&stems?.kind==="pistes"&&tuneState==="on"?Math.min(1,(stems.peaks[k]||0)*1.4):0)));
   }
   function toggleDrawer(show=$("drawer").hidden){$("drawer").hidden=!show;$("drawerButton").setAttribute("aria-expanded",String(show));document.body.classList.toggle("drawer-open",show);if(show)paintDrawer();if(clip)wakeControls()}
   $("drawerButton").onclick=()=>toggleDrawer();$("drawerClose").onclick=()=>toggleDrawer(false);
   $("speed").oninput=e=>setPct(Number(e.target.value));$("speedLess").onclick=()=>setPct(pct-5);$("speedMore").onclick=()=>setPct(pct+5);
   document.querySelectorAll("[data-clipview]").forEach(b=>b.onclick=()=>{settings.clipView=b.dataset.clipview;save();paintDrawer();requestDraw()});
-  $("stemsAdd").onclick=()=>$("stemsInput").click();$("stemsInput").onchange=e=>{const file=e.target.files[0];e.target.value="";if(file)attachStems(file)};
-  async function attachStems(file){
+  $("stemsAdd").onclick=()=>$("stemsInput").click();$("stemsInput").onchange=e=>{const files=[...e.target.files];e.target.value="";if(files.length){$("musicDialog").close();attachStems(files)}};
+  // Un .zip de pistes, ou les fichiers de pistes choisis un par un (« voix.mp3 », « batterie.mp3 »…).
+  async function attachStems(files){
     if(!song)return;const target=song;stop();toast("J’ouvre les pistes…");
     try{
-      const {music,stems:list}=await Stems.unzip(file);if(song!==target)return;
-      if(music)await attachMusic(music,{stems:list});else if(media?.audio){await saveMedia({stems:list});loadTune()}else{toast("Ajoute d’abord la musique de ce morceau.");return}
+      const {music,stems:list}=await Stems.collect([files].flat());if(song!==target)return;
+      if(music)await attachMusic(music,{stems:list});else if(media?.audio){await saveMedia({stems:list});loadTune()}else{toast("Choisis aussi la chanson complète, avec les pistes.");return}
       if(song!==target||!media?.stems)return;setMode("song");renderCoach();
-      const shared=await Media.share(song.id,media).catch(()=>0);toast(`Pistes prêtes${shared?" (pour toutes les versions de cette musique)":""}. Ouvre Options pour les régler.`);
+      const shared=await Media.share(song.id,media).catch(()=>0);toast(`Pistes prêtes${shared?" (pour toutes les versions de cette musique)":""}. Règle-les ici.`);toggleDrawer(true);$("stemPresets").scrollIntoView({block:"start"});
     }catch(error){console.error(error);toast(error.message||"Impossible d’ouvrir ces pistes.")}
   }
   function followTune(now){
@@ -775,7 +819,8 @@
     if(tune.seeking||tune.paused||tune.readyState<3)return;
     const wanted=now-(tune.currentTime-media.offset)*media.bpm/60*l.spb,gap=wanted-l.t0;l.t0+=Math.abs(gap)>.3?gap:gap*.12;
   }
-  const allNotes=()=>PIANO?[...song.right,...song.left,...song.backing]:[...song.melody,...song.backing];
+  // Dans la tonalité du fichier : c'est celle de l'enregistrement.
+  const allNotes=()=>(PIANO?[...song.right,...song.left,...song.backing]:[...song.melody,...song.backing]).map(n=>({...n,midi:n.midi-(song.shift||0)}));
   async function saveMedia(change){
     const id=song.id;media={title:"",artist:"",offset:0,bpm:song.midiBpm,...media,...change};
     try{await Media.put(id,media)}catch{toast("Plus de place dans ce navigateur pour garder ce fichier.")}
@@ -787,12 +832,55 @@
       const buffer=await file.arrayBuffer(),info=Files.tags(buffer),audioFile=new Blob([buffer],{type:/^audio\//.test(file.type)?file.type:"audio/mpeg"});
       const cover=info.cover?await Files.smallCover(new Blob([info.cover.bytes],{type:info.cover.type})).catch(()=>null):null;
       const found=Files.align(await Files.decode(audioFile),allNotes(),song.midiBpm);if(song!==target)return;
-      await saveMedia({audio:audioFile,...(cover&&{cover}),title:info.title,artist:info.artist,sure:found.sure,offset:found.sure?found.offset:0,bpm:found.sure?found.bpm:song.midiBpm,...extra});
+      await saveMedia({audio:audioFile,lyrics:undefined,...(cover&&{cover}),title:info.title,artist:info.artist,sure:found.sure,offset:found.sure?found.offset:0,bpm:found.sure?found.bpm:song.midiBpm,...extra});
       song.bpm=media.bpm;settings.songMusic=true;settings.songBacking=false;loadTune();setMode("song");renderCoach();save();requestDraw();
       toast(found.sure?"Musique calée. Appuie sur lecture.":"Musique ajoutée, mais je ne suis pas sûr du calage. Ajuste-le dans Réglages.");
     }catch(error){console.error(error);toast("Impossible de lire cette musique. Essaie un fichier MP3.")}
   }
   async function attachCover(file){try{await saveMedia({cover:await Files.smallCover(file)});toast("Pochette ajoutée.")}catch{toast("Impossible de lire cette image.")}}
+  // ---------- Pochettes trouvées par le nom ----------
+  const wantedFor=(title,artist,name)=>title&&artist?{title:cleanTitle(title),artist}:Files.guess(title||name);
+  const songQuery=()=>wantedFor(media?.title,media?.artist||artistOf(song.id),artistOf(song.id)?song.name:media?.title||song.name);
+  // Les morceaux du site ont déjà leur nom ; un MIDI importé prend celui du catalogue.
+  const named=(id,old,hit)=>id.startsWith("midi-")?{title:old?.title||hit.title,artist:old?.artist||hit.artist}:{};
+  // À l'import : pose la pochette seulement si le titre et l'artiste sont reconnus.
+  async function autoCover(){
+    if(!song||media?.cover||COVERS[song.id])return;const target=song;
+    try{
+      const hit=(await Files.findCovers(songQuery()))[0];if(!hit?.sure||song!==target)return;
+      const cover=await Files.loadCover(hit);if(song!==target||media?.cover)return;
+      await saveMedia({cover,...named(song.id,media,hit)});toast(`Pochette trouvée : ${hit.artist}, ${hit.album||hit.title}.`);
+    }catch(error){console.warn(error)} // hors ligne : la pochette dessinée reste
+  }
+  async function showCovers(text){
+    const target=song,box=$("coverResults"),note=$("coverNote");box.innerHTML="";note.textContent="Je cherche…";
+    try{
+      const list=(await Files.findCovers(text)).slice(0,12);if(song!==target||$("coverQuery").value!==text)return;
+      note.textContent=list.length?"Touche la bonne pochette.":"Rien trouvé. Essaie avec l’artiste et le titre.";
+      for(const hit of list){
+        const b=document.createElement("button"),img=document.createElement("img"),name=document.createElement("strong"),info=document.createElement("small");b.type="button";img.alt="";img.src=hit.thumb;img.referrerPolicy="no-referrer";name.textContent=hit.title;info.textContent=[hit.artist,hit.album].filter(Boolean).join(" · ");b.append(img,name,info);
+        b.onclick=async()=>{note.textContent="J’ajoute la pochette…";try{const cover=await Files.loadCover(hit);if(song!==target)return;await saveMedia({cover,...named(song.id,media?.audio?media:null,hit)});$("coverDialog").close();toast("Pochette ajoutée.")}catch{note.textContent="Impossible de charger cette image."}};box.appendChild(b);
+      }
+    }catch(error){note.textContent=error.name==="Error"?error.message:"Pas de réponse. Vérifie ta connexion et réessaie."}
+  }
+  $("coverFind").onclick=()=>{const q=songQuery();$("coverQuery").value=[q.artist,q.title].filter(Boolean).join(" - ");$("coverDialog").showModal();showCovers($("coverQuery").value)};
+  $("coverForm").onsubmit=e=>{e.preventDefault();showCovers($("coverQuery").value)};
+  // Toute la bibliothèque d'un coup.
+  let missing=[],hunting=false;
+  const lacksCover=known=>[...Core.Library.all().map(x=>[x.id,x.name,""]),...SHELVES.flatMap(s=>s[1]).filter(x=>x[2])].filter(([id])=>!COVERS[id]&&!known.get(id)?.cover);
+  $("coversAll").onclick=async()=>{
+    if(hunting)return;hunting=true;const button=$("coversAll"),list=missing;let count=0,failed="";button.disabled=true;
+    for(let k=0;k<list.length;k++){
+      const [id,name,artist]=list[k];button.textContent=`Je cherche… ${k+1} sur ${list.length}`;
+      try{
+        const old=await Media.get(id),hit=(await Files.findCovers(wantedFor(old?.title||(artist?name:""),old?.artist||artist,name)))[0];
+        if(hit?.sure){const cover=await Files.loadCover(hit);if(song?.id===id)await saveMedia({cover,...named(id,media,hit)});else await Media.put(id,{title:"",artist:"",offset:0,...old,cover,...named(id,old,hit)});count++}
+      }catch(error){failed=error.name==="Error"?error.message:"La recherche s’est arrêtée. Vérifie ta connexion.";break}
+      await new Promise(ok=>setTimeout(ok,350)); // le catalogue limite le nombre de demandes
+    }
+    hunting=false;button.disabled=false;button.textContent="Trouver les pochettes";await renderSongs();
+    toast(failed||`${count} pochette${count>1?"s":""} trouvée${count>1?"s":""} sur ${list.length}.${count<list.length?" Pour les autres : ouvre le morceau, puis Réglages.":""}`);
+  };
   let thumbUrl="";
   function renderMedia(){
     if(thumbUrl)URL.revokeObjectURL(thumbUrl);thumbUrl=media?.cover?URL.createObjectURL(media.cover):"";
@@ -808,7 +896,7 @@
   async function importFiles(files){
     const midi=files.find(isMidi),music=files.find(isMusic),image=files.find(isImage),pack=files.find(isZip);
     if(!midi&&!music&&!image&&!pack){toast("Choisis un fichier MIDI, une musique, des pistes .zip ou une image.");return}
-    if(midi&&!await importFile(midi))return;if(pack)await attachStems(pack);else if(music)await attachMusic(music);if(image)await attachCover(image);
+    if(midi&&!await importFile(midi))return;if(pack)await attachStems(pack);else if(music)await attachMusic(music);if(image)await attachCover(image);else autoCover();
     $("songDialog").close();
   }
 
@@ -829,11 +917,38 @@
     try{if(media?.cover)image=await createImageBitmap(media.cover);else if(COVERS[song.id])image=await createImageBitmap(await (await fetch(COVERS[song.id])).blob())}catch{/* couleurs par défaut */}
     if(song!==target)return;look={image,colors:Clip.palette(image)};if(clip)requestDraw();
   }
+  // ---------- Paroles ----------
+  let sung=null,asking=null;
+  // Chaque ligne reçoit les notes chantées à ce moment-là : elles font avancer le remplissage.
+  function lyricLines(){
+    if(sung&&sung.from===media.lyrics&&sung.song===song&&sung.offset===media.offset&&sung.bpm===media.bpm)return sung.list;
+    const times=PIANO?[]:song.melody.map(n=>[musicTime(n.beat),musicTime(n.beat+n.dur)]),rows=media.lyrics;
+    const list=rows.map((r,i)=>{const end=rows[i+1]?.t??Infinity,marks=times.filter(([a])=>a>=r.t-.4&&a<end-.4);return{...r,end,marks,stop:Math.min(end,marks.length?Math.max(r.t+1.5,marks[marks.length-1][1]+1.2):r.t+7)}});
+    sung={from:media.lyrics,song,offset:media.offset,bpm:media.bpm,list};return list;
+  }
+  function lyricsAt(beat){
+    if(!settings.lyrics||!media?.audio||!media.lyrics?.length)return null;
+    const t=musicTime(beat),list=lyricLines();let k=-1;while(k+1<list.length&&list[k+1].t-.3<=t)k++;
+    const line=list[k]?.text&&t<list[k].stop?list[k]:null,after=list[k+1],next=after?.text&&after.t-t<6?after.text:"";if(!line&&!next)return null;
+    let fill=line?1:0;if(line?.marks.length){const m=line.marks,i=m.findIndex(([,b])=>t<b);if(i>=0)fill=(i+Math.max(0,Math.min(1,(t-m[i][0])/(m[i][1]-m[i][0]))))/m.length}
+    return{text:line?.text||"",next,fill,alpha:line?Math.max(0,Math.min(1,(t-line.t+.3)/.25,(line.stop-t)/.4)):0};
+  }
+  async function askLyrics(loud=false){
+    if(!media?.audio){if(loud)toast("Ajoute d’abord la musique : les paroles se calent dessus.");return}
+    if(media.lyrics?.length||media.lyrics===null&&!loud||asking===song)return;const target=song,kept=media;asking=song;if(loud)toast("Je cherche les paroles…");
+    try{
+      if(!(element.duration>0))await new Promise((ok,no)=>{element.addEventListener("loadedmetadata",ok,{once:true});setTimeout(()=>no(new Error("durée inconnue")),8000)});
+      const lyrics=await Files.findLyrics({...songQuery(),seconds:element.duration});
+      if(song===target){await saveMedia({lyrics});requestDraw()}else await Media.put(target.id,{...kept,lyrics});
+      if(loud&&!lyrics)toast("Pas de paroles calées pour cette version.");
+    }catch(error){console.warn(error);if(loud)toast("Impossible de chercher les paroles. Vérifie ta connexion.")}finally{if(asking===target)asking=null}
+  }
+  $("lyricsButton").onclick=()=>{settings.lyrics=!settings.lyrics;save();paintDrawer();requestDraw();if(settings.lyrics)askLyrics(true)};
   function wakeControls(){
     document.body.classList.remove("quiet");clearTimeout(hideTimer);if(clip)hideTimer=setTimeout(()=>{if(clip&&playing&&$("drawer").hidden)document.body.classList.add("quiet")},2600);
   }
   function enterClip(){
-    if(clip||!song)return;setMode("song");clip=true;document.body.classList.add("clip");resize();wakeControls();
+    if(clip||!song)return;setMode("song");clip=true;document.body.classList.add("clip");resize();wakeControls();if(settings.lyrics)askLyrics();
     document.documentElement.requestFullscreen?.({navigationUI:"hide"}).catch(()=>{});if(!playing)start();
   }
   function leaveClip(){
@@ -935,13 +1050,13 @@
     renderCoach();showNote(null);save();requestDraw();
   }
   function paintMode(){
-    document.body.classList.toggle("whole",songMode());if(!songMode())toggleDrawer(false);
+    document.body.classList.toggle("whole",songMode());
     document.querySelectorAll("[data-mode]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.mode===settings.mode)));
   }
   document.querySelectorAll("[data-mode]").forEach(b=>b.onclick=()=>setMode(b.dataset.mode));paintMode();
   // Pris en compte tout de suite, sans couper la musique.
   document.querySelectorAll("[data-mix]").forEach(b=>b.onclick=()=>{
-    const key=b.dataset.mix;if(key==="songMusic"&&!media?.audio){$("musicInput").click();return}
+    const key=b.dataset.mix;if(key==="songMusic"&&!media?.audio){$("musicDialog").showModal();return}
     settings[key]=!settings[key];
     if(key==="songMusic"){settings.songBacking=!settings.songMusic;if(playing){if(settings.songMusic)armTune();else if(tuneState!=="off"){tune.pause();tuneState="off"}}} // l'un remplace l'autre
     save();renderCoach();
@@ -961,8 +1076,9 @@
   $("chainLess").onclick=()=>goTo({hand:step.hand,from:step.from,to:Math.max(step.from,step.to-1)},{keepPct:true});
   $("songButton").onclick=openLibrary;$("songSearch").oninput=renderSongs;
   $("heroTrain").onclick=()=>{setMode("train");$("songDialog").close()};$("heroPlay").onclick=()=>{setMode("song");$("songDialog").close()};$("heroClip").onclick=()=>{$("songDialog").close();enterClip()};
-  $("musicAdd").onclick=()=>$("musicInput").click();$("imageAdd").onclick=()=>$("imageInput").click();
-  for(const id of ["musicInput","imageInput"])$(id).onchange=e=>{const file=e.target.files[0];e.target.value="";if(file){$("settingsDialog").close();(id==="musicInput"?attachMusic:attachCover)(file)}};
+  $("musicAdd").onclick=()=>{$("settingsDialog").close();$("musicDialog").showModal()};for(const id of ["pickSong","pickStems"])$(id).onclick=()=>$(id==="pickSong"?"musicInput":"stemsInput").click();
+  $("imageAdd").onclick=()=>$("imageInput").click();
+  for(const id of ["musicInput","imageInput"])$(id).onchange=e=>{const file=e.target.files[0];e.target.value="";if(file){$("settingsDialog").close();$("musicDialog").close();(id==="musicInput"?attachMusic:attachCover)(file)}};
   $("musicRemove").onclick=async()=>{stop();await saveMedia({audio:null,stems:null});song.bpm=song.midiBpm;loadTune();renderMedia();renderCoach();requestDraw()};
   document.querySelectorAll("[data-nudge]").forEach(b=>b.onclick=()=>saveMedia({offset:media.offset+Number(b.dataset.nudge)}));
   $("importButton").onclick=()=>$("midiInput").click();
@@ -986,7 +1102,7 @@
     let v=performance.now()-at<60?speed:0,last=performance.now(); // élan après un geste rapide
     const slide=t=>{const dt=Math.min(40,Math.max(1,t-last));last=t;v*=Math.exp(-dt/280);if(Math.abs(v)<.03||!song){glide=0;rest();return}const before=pos;seek(pos+v*dt/(pps*spbAt(pct)));glide=pos===before?0:requestAnimationFrame(slide);if(!glide)rest()};
     clearTimeout(restTimer);
-    if(Math.abs(v)>.15)glide=requestAnimationFrame(slide);else restTimer=setTimeout(rest,350);
+    if(Math.abs(v)>.15)glide=requestAnimationFrame(slide);else rest();
   };
   canvas.addEventListener("pointermove",e=>{
     if(!dragging||e.pointerId!==dragging.id)return;if(dragging.row){seek(pageBeat(e,dragging.row).beat);return}const at=dragAt(e),dy=at-dragging.y,t=performance.now();

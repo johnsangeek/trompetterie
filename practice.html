@@ -8,7 +8,7 @@
   <meta name="theme-color" content="#f3efe5" />
   <link rel="icon" href="icons/favicon-32.png?v=84" sizes="32x32" type="image/png" />
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=84" />
-  <link rel="stylesheet" href="practice.css?v=11" />
+  <link rel="stylesheet" href="practice.css?v=14" />
 </head>
 <body>
   <main class="app">
@@ -51,6 +51,7 @@
       <button class="pill mini" id="viewButton" type="button" aria-pressed="false">Partition</button>
       <button class="pill mini" id="chordsButton" type="button" aria-haspopup="dialog" hidden>Accords</button>
       <button class="pill mini" id="clipButton" type="button">Clip</button>
+      <button class="pill mini trumpet-only" id="easyButton" type="button" data-easy>Facile</button>
       <button class="round" id="clipExit" type="button" aria-label="Quitter le clip">×</button>
       <div class="phase" id="phase" role="status">Prêt</div>
     </section>
@@ -73,26 +74,44 @@
     </footer>
     <section class="drawer" id="drawer" aria-label="Options" hidden>
       <header><h2>Options</h2><button class="round" id="drawerClose" type="button" aria-label="Fermer les options"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button></header>
+      <div class="trumpet-only"><button class="pill wide easy" type="button" data-easy>Mode facile</button><p id="easyNote" role="status"></p></div>
+      <h3>Tonalité <b id="keyNow"></b></h3>
+      <div class="line"><button class="round" id="keyLess" type="button" aria-label="Descendre d’un demi-ton">−</button><span class="value" id="keyShift" role="status"></span><button class="round" id="keyMore" type="button" aria-label="Monter d’un demi-ton">+</button></div>
+      <div class="trumpet-only"><h3>Octave</h3><div class="segment" role="group" aria-label="Octave"><button type="button" data-octave="-1">Plus bas</button><button type="button" data-octave="0">Normale</button><button type="button" data-octave="1">Plus haut</button></div></div>
+      <p id="keyRange"></p>
+      <div class="chips-row"><button class="pill" id="keyEasy" type="button">Tonalité conseillée</button><button class="pill" id="keyReset" type="button">Revenir à l’original</button></div>
       <h3>Vitesse <span><b id="speedNow">100 %</b> · <span id="speedBpm"></span></span></h3>
       <div class="line"><button class="round" id="speedLess" type="button" aria-label="Ralentir de 5 %">−</button><input id="speed" type="range" min="30" max="130" step="5" value="100" aria-label="Vitesse" /><button class="round" id="speedMore" type="button" aria-label="Accélérer de 5 %">+</button></div>
       <h3 class="phone-only">Volume</h3><div class="line phone-only"><input class="vol" type="range" min="0" max="100" step="1" value="100" aria-label="Volume" /></div>
-      <div class="clip-only"><h3>Vue</h3><div class="segment" role="group" aria-label="Vue du clip"><button type="button" data-clipview="3d">3D</button><button type="button" data-clipview="flat">À plat</button></div></div>
+      <div class="clip-only"><h3>Vue</h3><div class="segment" role="group" aria-label="Vue du clip"><button type="button" data-clipview="3d">3D</button><button type="button" data-clipview="flat">À plat</button></div><button class="pill wide" id="lyricsButton" type="button">Paroles</button></div>
       <div class="piano-only"><h3>Tu joues</h3><div class="segment" role="group" aria-label="Main à jouer"><button type="button" data-hand="L">Gauche</button><button type="button" data-hand="R">Droite</button><button type="button" data-hand="B">Les deux</button><button type="button" data-hand="C">Accords</button></div>
         <button class="pill wide" id="drawerChords" type="button">Apprendre les accords du morceau</button></div>
       <div class="clip-only"><h3>Tu entends</h3><div class="chips-row"><button class="pill" type="button" data-mix="songMusic">Musique</button><button class="pill" type="button" data-mix="songBacking">Piano</button><button class="pill" type="button" data-mix="songGuide">Ma partie</button><button class="pill" type="button" data-mix="songClick">Métronome</button></div></div>
-      <h3>Pistes de la musique</h3>
+      <div class="whole-only"><h3>Pistes de la musique</h3>
       <div class="chips-row" id="stemPresets"><button class="pill" id="presetAll" type="button">Tout</button><button class="pill" id="presetNoVoice" type="button">Sans la voix</button><button class="pill" id="presetOwn" type="button">Voix seule</button></div>
       <div id="faders"></div><p id="stemsNote" role="status"></p>
-      <div id="stemsEmpty"><p>Pour enlever la voix ou garder juste la batterie, il faut le fichier de pistes de cette musique (.zip).</p><button class="pill" id="stemsAdd" type="button">Ajouter les pistes</button></div><input id="stemsInput" type="file" accept=".zip,application/zip" hidden />
+      <div id="stemsEmpty"><p>Pour enlever la voix ou garder juste la batterie, il faut le fichier de pistes de cette musique (.zip).</p><button class="pill" id="stemsAdd" type="button">Ajouter les pistes</button></div><input id="stemsInput" type="file" accept=".zip,application/zip,audio/*" multiple hidden /></div>
     </section>
   </main>
 
   <dialog id="songDialog" class="library" aria-labelledby="songDialogTitle">
-    <header><h2 id="songDialogTitle" tabindex="-1" autofocus>Ma musique</h2><input type="search" id="songSearch" placeholder="Chercher un morceau" aria-label="Chercher un morceau" /><button class="pill" id="importButton" type="button">Importer</button><button class="round" data-close type="button" aria-label="Fermer">×</button></header>
+    <header><h2 id="songDialogTitle" tabindex="-1" autofocus>Ma musique</h2><input type="search" id="songSearch" placeholder="Chercher un morceau" aria-label="Chercher un morceau" /><button class="pill" id="coversAll" type="button" hidden>Trouver les pochettes</button><button class="pill" id="importButton" type="button">Importer</button><button class="round" data-close type="button" aria-label="Fermer">×</button></header>
     <input id="midiInput" type="file" accept=".mid,.midi,audio/*,.mp3,.zip,image/*" multiple hidden />
     <section class="hero" id="songHero" hidden><div><small>En ce moment</small><h3 id="heroTitle"></h3><p id="heroInfo"></p><div class="hero-actions"><button class="next ready" id="heroClip" type="button">Lancer le clip</button><button class="next" id="heroPlay" type="button">Jouer en entier</button><button class="next" id="heroTrain" type="button">S’entraîner</button></div></div></section>
     <div id="songList"></div>
-    <p class="tip">Importer accepte un MIDI, avec sa musique MP3 (ou ses pistes .zip) et une image si tu les as. Tout reste dans ce navigateur.</p>
+    <p class="tip">Importer accepte un MIDI, avec sa musique MP3 (ou ses pistes .zip) et une image si tu les as. Tes fichiers restent dans ce navigateur. Pour trouver une pochette, seul le nom du morceau est envoyé au catalogue Apple Music. Pour les paroles du clip, le titre, l’artiste et la durée sont envoyés à LRCLIB.</p>
+  </dialog>
+
+  <dialog id="musicDialog" aria-labelledby="musicTitle">
+    <header><h2 id="musicTitle">Ajouter la musique</h2><button class="round" data-close type="button" aria-label="Fermer">×</button></header>
+    <button class="choice" id="pickSong" type="button"><strong>La chanson (MP3)</strong><span>Elle joue calée sur tes notes.</span></button>
+    <button class="choice" id="pickStems" type="button"><strong>La chanson en pistes (.zip)</strong><span>Tu choisis ce que tu entends : sans la voix, juste la batterie, la basse…</span></button>
+  </dialog>
+
+  <dialog id="coverDialog" aria-labelledby="coverTitle">
+    <header><h2 id="coverTitle">Pochette</h2><button class="round" data-close type="button" aria-label="Fermer">×</button></header>
+    <form id="coverForm"><input type="search" id="coverQuery" aria-label="Artiste et titre" placeholder="Artiste - Titre" /><button class="pill" type="submit">Chercher</button></form>
+    <p id="coverNote" role="status"></p><div id="coverResults"></div>
   </dialog>
 
   <dialog id="settingsDialog" aria-labelledby="settingsTitle">
@@ -111,7 +130,7 @@
       <label class="check" id="writtenRow"><input type="checkbox" name="alreadyWritten" />Ce MIDI est déjà transposé pour trompette Si♭</label>
     </form>
     <section class="media"><img id="mediaThumb" alt="" hidden /><div><strong>Musique et pochette</strong><p id="mediaName"></p>
-      <div class="media-actions"><button class="pill" id="musicAdd" type="button">Ajouter la musique (MP3)</button><button class="pill" id="imageAdd" type="button">Choisir une image</button><button class="pill" id="musicRemove" type="button" hidden>Retirer la musique</button></div>
+      <div class="media-actions"><button class="pill" id="musicAdd" type="button">Ajouter la musique (MP3)</button><button class="pill" id="coverFind" type="button">Trouver la pochette</button><button class="pill" id="imageAdd" type="button">Choisir une image</button><button class="pill" id="musicRemove" type="button" hidden>Retirer la musique</button></div>
       <div class="sync" id="syncRow" hidden><span>Départ des notes <b id="syncValue"></b></span><button class="pill" data-nudge="-0.05" type="button">Plus tôt</button><button class="pill" data-nudge="0.05" type="button">Plus tard</button></div>
       <input id="musicInput" type="file" accept="audio/*,.mp3,.m4a,.wav,.flac,.ogg" hidden /><input id="imageInput" type="file" accept="image/*" hidden /></div></section>
     <div class="keyboard"><button class="pill" id="keyboardButton" type="button">Brancher mon piano en USB</button><p id="keyboardState">L’application verra tes touches et ne montera le tempo que si tu joues juste.</p></div>
@@ -137,11 +156,11 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
   <script src="trumpet-fingering.js?v=93"></script>
-  <script src="practice-core.js?v=7"></script>
+  <script src="practice-core.js?v=9"></script>
   <script src="practice-score.js?v=3"></script>
-  <script src="practice-media.js?v=2"></script>
-  <script src="practice-clip.js?v=2"></script>
-  <script src="practice-stems.js?v=1"></script>
-  <script src="practice.js?v=12"></script>
+  <script src="practice-media.js?v=4"></script>
+  <script src="practice-clip.js?v=3"></script>
+  <script src="practice-stems.js?v=2"></script>
+  <script src="practice.js?v=15"></script>
 </body>
 </html>
