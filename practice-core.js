@@ -71,7 +71,8 @@
   function songFromCatalog(entry,meta){
     const bpm=Math.max(20,Number(entry.bpm)||120),k=bpm/60,stems=entry.stems||[];
     const lead=stems.find(s=>s.isLead&&s.notes?.length),source=lead?lead.notes:entry.notes||[];
-    const convert=(n,next)=>({beat:n.time*k,midi:n.midi,dur:Math.max(.08,(n.duration||(next?Math.min(.9,Math.max(.08,next.time-n.time)):.6))*k)});
+    const down=entry.written?2:0; // déjà écrit pour trompette Si♭ : on revient au son réel
+    const convert=(n,next)=>({beat:n.time*k,midi:n.midi-down,dur:Math.max(.08,(n.duration||(next?Math.min(.9,Math.max(.08,next.time-n.time)):.6))*k)});
     if(!source.length)throw new Error("Aucune piste trompette dans ce morceau.");
     return{...meta,name:entry.name||meta.name,bpm,beatsPerBar:4,signature:"4/4",melody:skyline(source.map((n,j)=>convert(n,source[j+1]))),
       backing:stems.filter(s=>s!==lead&&!s.isLead&&!/drum|batterie|percu/i.test(s.instrument||"")).flatMap(s=>(s.notes||[]).map(n=>convert(n)))};

@@ -6,7 +6,9 @@
 //   /perso/files/<sha256>  : pochettes, musiques et pistes ; un même fichier n'est rangé qu'une fois
 // La fiche part en dernier : si elle existe, tous ses fichiers sont déjà là.
 (function(root){
-  const KEY="trompetterie:space:v1",BASE="/perso/",USER="moi",IDS=/^midi-[a-z0-9]+-\d+$/;
+  const KEY="trompetterie:space:v1",BASE="/perso/",USER="moi",IDS=/^[a-z0-9]+(-[a-z0-9]+)*$/;
+  // Un MIDI importé voyage avec ses notes ; un morceau du site, seulement avec la musique qu'on lui a ajoutée.
+  const imported=id=>id.startsWith("midi-");
 
   function create({Library,Media,store=root.localStorage,fetcher=(...a)=>root.fetch(...a),onStatus=()=>{},onChange=()=>{}}){
     const load=()=>{try{return JSON.parse(store.getItem(KEY))||{}}catch{return{}}};
@@ -40,7 +42,7 @@
 
     // ---------- Un morceau ----------
     async function push(id){
-      const item=Library.get(id);if(!item)return;const rev=state.songs[id]?.edited||Date.now(),m=await Media.get(id)||{},later=m.remote||{};
+      const item=imported(id)?Library.get(id):{name:id,data:null};if(!item)return;const rev=state.songs[id]?.edited||Date.now(),m=await Media.get(id)||{},later=m.remote||{};
       const sheet={v:1,id,name:item.name,data:item.data,rev,title:m.title||"",artist:m.artist||"",offset:m.offset||0,bpm:m.bpm||null,sure:Boolean(m.sure)};
       sheet.cover=m.cover?await send(m.cover):null;sheet.audio=m.audio?await send(m.audio):later.audio||null;
       if(m.stems){sheet.stems=[];for(const s of m.stems)sheet.stems.push({key:s.key,label:s.label,...await send(s.blob)})}else sheet.stems=later.stems||null;
@@ -54,7 +56,7 @@
       if(sheet.audio&&!audio)remote.audio=sheet.audio;if(sheet.stems&&!stems)remote.stems=sheet.stems;
       const cover=!sheet.cover?null:old.cover?.size===sheet.cover.size?old.cover:await receive(sheet.cover);
       await Media.put(sheet.id,{title:sheet.title,artist:sheet.artist,offset:sheet.offset,...(sheet.bpm&&{bpm:sheet.bpm}),sure:sheet.sure,cover,audio,stems,...(audio&&old.lyrics!==undefined&&{lyrics:old.lyrics}),...(Object.keys(remote).length&&{remote})});
-      if(!Library.keep({id:sheet.id,name:sheet.name,data:sheet.data}))throw new Error("Plus de place dans ce navigateur.");
+      if(imported(sheet.id)&&!Library.keep({id:sheet.id,name:sheet.name,data:sheet.data}))throw new Error("Plus de place dans ce navigateur.");
       state.songs[sheet.id]={rev:sheet.rev};keep();
     }
 
@@ -64,18 +66,18 @@
       return Promise.all(names.map(async n=>(await must(`songs/${n}.json`)).json())).then(list=>list.filter(s=>IDS.test(s.id)));
     };
     async function round(){
-      const list=await sheets(),there=new Map(list.map(s=>[s.id,s])),changed=[],send=[];
+      const list=await sheets(),there=new Map(list.map(s=>[s.id,s])),changed=[],send=[],local=new Map((await Media.all()).filter(([id])=>!imported(id)&&IDS.test(id))),count=new Set();
       for(const s of list){
-        const here=Library.get(s.id),mine=state.songs[s.id];
-        if(s.deleted){if(here&&mine&&!mine.edited&&mine.rev<s.rev){Library.remove(s.id);await Media.remove(s.id);delete state.songs[s.id];keep();changed.push(s.id)}else if(here&&(!mine||mine.edited))send.push(s.id);continue}
-        if(here&&mine?.edited){send.push(s.id);continue}
+        const here=imported(s.id)?Library.get(s.id):local.get(s.id),mine=state.songs[s.id];
+        if(s.deleted){if(!imported(s.id))continue;if(here&&mine&&!mine.edited&&mine.rev<s.rev){Library.remove(s.id);await Media.remove(s.id);delete state.songs[s.id];keep();changed.push(s.id)}else if(here&&(!mine||mine.edited))send.push(s.id);continue}
+        count.add(s.id);if(here&&mine?.edited&&(imported(s.id)||mine.rev||here.audio)){send.push(s.id);continue}
         if(here&&!mine&&!s.audio&&(await Media.get(s.id))?.audio){send.push(s.id);continue} // cet appareil en sait plus
         if(!here||!mine||s.rev>mine.rev){onStatus("Je récupère tes morceaux…");await take(s);changed.push(s.id)}
       }
-      for(const item of Library.all())if(!there.has(item.id))send.push(item.id);
+      for(const id of [...Library.all().map(x=>x.id),...[...local].filter(([,m])=>m.audio).map(([id])=>id)]){count.add(id);if(!there.has(id))send.push(id)}
       for(let k=0;k<send.length;k++){onStatus(`J’envoie tes morceaux… ${k+1} sur ${send.length}`);await push(send[k])}
       if(changed.length)await onChange(changed);
-      onStatus(`${Library.all().length} morceau${Library.all().length>1?"x":""} dans ton espace, tout est à jour.`);
+      onStatus(`${count.size} morceau${count.size>1?"x":""} dans ton espace, tout est à jour.`);
     }
     function sync(){
       if(!connected())return Promise.resolve();if(busy){again=true;return busy}

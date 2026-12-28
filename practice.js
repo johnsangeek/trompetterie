@@ -930,7 +930,7 @@
     onStatus:text=>{$("spaceStatus").textContent=text},
     onChange:async ids=>{
       if(song&&ids.includes(song.id)){
-        if(!Core.Library.get(song.id))await openSong("happy-birthday",true);
+        if(song.id.startsWith("midi-")&&!Core.Library.get(song.id))await openSong("happy-birthday",true);
         else{const had=media?.audio;media=await Media.get(song.id);if(media?.audio!==had&&!media?.audio){stop();song.bpm=song.midiBpm;loadTune()}renderMedia();renderCoach();bringMusic()}
       }
       if($("songDialog").open)await renderSongs();
