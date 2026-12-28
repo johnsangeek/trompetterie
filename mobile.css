@@ -22,3 +22,5 @@ body.sheet-page .mp-view{inset:60px 0 0}
 .mp-transpose-row output{min-width:30px;text-align:center;font-weight:800;font-size:15px}.mp-drawer .mp-mode-switch button{color:#bdc2b9}.mp-drawer .mp-mode-switch .active{background:#f7f3e9;color:#171a17}@media(min-width:761px){.mobile-home:before,.mobile-player:before{content:"Version mobile — ouvre cette page sur ton téléphone";position:fixed;z-index:99;inset:0;display:grid;place-items:center;background:#f4f0e7;font:500 30px Miracle,serif}}
 .m-register-field{display:block;margin-top:11px}
 .m-octave-hint{display:block;margin-top:8px;padding:8px 10px;border-left:2px solid #d99517;border-radius:0 8px 8px 0;background:rgba(217,149,23,.08);color:#756c5d;font-size:9px;line-height:1.4}.m-octave-hint:empty{display:none}.m-register-field option:disabled{color:#aaa79f}
+
+.m-practice{display:flex;align-items:center;justify-content:center;min-height:50px;margin:12px 0 0;border-radius:25px;background:#e8a526;color:#171a17;font-size:15px;font-weight:700;text-decoration:none}

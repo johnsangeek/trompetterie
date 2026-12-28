@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+  <title>Trompetterie — Entraînement</title>
+  <link rel="manifest" href="manifest.json?v=84" />
+  <meta name="theme-color" content="#f3efe5" />
+  <link rel="icon" href="icons/favicon-32.png?v=84" sizes="32x32" type="image/png" />
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=84" />
+  <link rel="stylesheet" href="practice.css?v=11" />
+</head>
+<body>
+  <main class="app">
+    <header class="top">
+      <a class="round" href="index.html" aria-label="Retour à l'accueil"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></a>
+      <button class="song" id="songButton" type="button" aria-haspopup="dialog">
+        <img id="songThumb" alt="" hidden /><strong id="songName">Chargement…</strong><small id="songMeta">Changer de morceau</small>
+      </button>
+      <div class="segment" role="group" aria-label="Instrument"><button type="button" data-instrument="trumpet">Trompette</button><button type="button" data-instrument="piano">Piano</button></div>
+      <button class="pill" id="settingsButton" type="button" aria-haspopup="dialog" aria-label="Réglages"><span>Réglages</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg></button>
+    </header>
+
+    <section class="coach" aria-label="Étape en cours">
+      <div class="segment modes" role="group" aria-label="Mode"><button type="button" data-mode="train">Entraînement</button><button type="button" data-mode="song">Morceau entier</button></div>
+      <div class="step">
+        <small id="stepCount">Étape 1</small>
+        <h1 id="stepTitle">—</h1>
+        <p id="stepHint"></p>
+      </div>
+      <div class="segment hands" id="hands" role="group" aria-label="Main à travailler" hidden><button type="button" data-hand="L">Gauche</button><button type="button" data-hand="R">Droite</button><button type="button" data-hand="B">Les deux</button><button type="button" data-hand="C">Accords</button></div>
+      <div class="tempo">
+        <button class="round" id="slower" type="button" aria-label="Ralentir de 5 %">−</button>
+        <div class="tempo-read"><strong id="bpmNow">—</strong><span>BPM · <b id="pctNow">50 %</b></span></div>
+        <button class="round" id="faster" type="button" aria-label="Accélérer de 5 %">+</button>
+      </div>
+      <div class="mix" role="group" aria-label="Ce que tu entends"><button class="pill" type="button" data-mix="songMusic">Musique</button><button class="pill" type="button" data-mix="songBacking">Piano</button><button class="pill" type="button" data-mix="songGuide">Ma partie</button><button class="pill" type="button" data-mix="songClick">Métronome</button></div>
+      <div class="climb"><span class="dots" id="dots" aria-hidden="true"></span><span id="climbText"></span></div>
+      <button class="next" id="nextStep" type="button">C’est bon, étape suivante</button>
+      <div class="chain">
+        <span>Parties enchaînées</span>
+        <button class="round small" id="chainLess" type="button" aria-label="Enchaîner une partie de moins">−</button>
+        <output id="chainCount">1</output>
+        <button class="round small" id="chainMore" type="button" aria-label="Enchaîner une partie de plus">+</button>
+      </div>
+    </section>
+
+    <section class="stage" id="stage" aria-label="Notes à jouer">
+      <canvas id="highway" role="img" aria-label="Notes qui descendent vers la ligne de jeu"></canvas>
+      <div class="scroll" id="scroll" role="slider" tabindex="0" aria-orientation="vertical" aria-label="Position dans le morceau" aria-valuemin="1" aria-valuemax="1" aria-valuenow="1"><i id="scrollStep"></i><b id="scrollThumb"></b></div>
+      <button class="pill mini" id="viewButton" type="button" aria-pressed="false">Partition</button>
+      <button class="pill mini" id="chordsButton" type="button" aria-haspopup="dialog" hidden>Accords</button>
+      <button class="pill mini" id="clipButton" type="button">Clip</button>
+      <button class="round" id="clipExit" type="button" aria-label="Quitter le clip">×</button>
+      <div class="phase" id="phase" role="status">Prêt</div>
+    </section>
+
+    <section class="now" aria-label="Note en cours">
+      <strong id="nowNote">—</strong>
+      <div class="valves" id="nowValves"><i>1</i><i>2</i><i>3</i></div>
+      <span id="nowText">Appuie sur lecture</span>
+    </section>
+
+    <section class="cards" id="cards" aria-label="Notes de l'étape, touche une note pour l'écouter"></section>
+
+    <footer class="bottom">
+      <button class="play" id="play" type="button" aria-label="Lecture"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="i-play" d="M8 5v14l11-7z"/><path class="i-stop" d="M7 5h3.6v14H7zM13.4 5H17v14h-3.6z"/></svg></button>
+      <button class="round" id="rewind" type="button" aria-label="Revenir au début de la partie"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5v14M19 6l-9 6 9 6z"/></svg></button>
+      <div class="seek"><input type="range" id="seekBar" min="0" max="1000" step="1" value="0" aria-label="Position dans le morceau" /><span id="seekTime">0:00</span></div>
+      <div class="volume"><button class="round" id="mute" type="button" aria-label="Couper le son"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.500h3.500L12 6v12l-4.500-3.500H4z"/><path class="on" d="M15.500 9.200a4 4 0 0 1 0 5.600M18 6.800a7.400 7.400 0 0 1 0 10.400"/><path class="off" d="M16 9.500l5 5M21 9.500l-5 5"/></svg></button><input class="vol" type="range" min="0" max="100" step="1" value="100" aria-label="Volume" /></div>
+      <button class="pill" id="drawerButton" type="button" aria-expanded="false" aria-controls="drawer" aria-label="Options"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg><span>Options</span></button>
+      <div class="parts" id="parts" role="group" aria-label="Parties du morceau"></div>
+    </footer>
+    <section class="drawer" id="drawer" aria-label="Options" hidden>
+      <header><h2>Options</h2><button class="round" id="drawerClose" type="button" aria-label="Fermer les options"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button></header>
+      <h3>Vitesse <span><b id="speedNow">100 %</b> · <span id="speedBpm"></span></span></h3>
+      <div class="line"><button class="round" id="speedLess" type="button" aria-label="Ralentir de 5 %">−</button><input id="speed" type="range" min="30" max="130" step="5" value="100" aria-label="Vitesse" /><button class="round" id="speedMore" type="button" aria-label="Accélérer de 5 %">+</button></div>
+      <h3 class="phone-only">Volume</h3><div class="line phone-only"><input class="vol" type="range" min="0" max="100" step="1" value="100" aria-label="Volume" /></div>
+      <div class="clip-only"><h3>Vue</h3><div class="segment" role="group" aria-label="Vue du clip"><button type="button" data-clipview="3d">3D</button><button type="button" data-clipview="flat">À plat</button></div></div>
+      <div class="piano-only"><h3>Tu joues</h3><div class="segment" role="group" aria-label="Main à jouer"><button type="button" data-hand="L">Gauche</button><button type="button" data-hand="R">Droite</button><button type="button" data-hand="B">Les deux</button><button type="button" data-hand="C">Accords</button></div>
+        <button class="pill wide" id="drawerChords" type="button">Apprendre les accords du morceau</button></div>
+      <div class="clip-only"><h3>Tu entends</h3><div class="chips-row"><button class="pill" type="button" data-mix="songMusic">Musique</button><button class="pill" type="button" data-mix="songBacking">Piano</button><button class="pill" type="button" data-mix="songGuide">Ma partie</button><button class="pill" type="button" data-mix="songClick">Métronome</button></div></div>
+      <h3>Pistes de la musique</h3>
+      <div class="chips-row" id="stemPresets"><button class="pill" id="presetAll" type="button">Tout</button><button class="pill" id="presetNoVoice" type="button">Sans la voix</button><button class="pill" id="presetOwn" type="button">Voix seule</button></div>
+      <div id="faders"></div><p id="stemsNote" role="status"></p>
+      <div id="stemsEmpty"><p>Pour enlever la voix ou garder juste la batterie, il faut le fichier de pistes de cette musique (.zip).</p><button class="pill" id="stemsAdd" type="button">Ajouter les pistes</button></div><input id="stemsInput" type="file" accept=".zip,application/zip" hidden />
+    </section>
+  </main>
+
+  <dialog id="songDialog" class="library" aria-labelledby="songDialogTitle">
+    <header><h2 id="songDialogTitle" tabindex="-1" autofocus>Ma musique</h2><input type="search" id="songSearch" placeholder="Chercher un morceau" aria-label="Chercher un morceau" /><button class="pill" id="importButton" type="button">Importer</button><button class="round" data-close type="button" aria-label="Fermer">×</button></header>
+    <input id="midiInput" type="file" accept=".mid,.midi,audio/*,.mp3,.zip,image/*" multiple hidden />
+    <section class="hero" id="songHero" hidden><div><small>En ce moment</small><h3 id="heroTitle"></h3><p id="heroInfo"></p><div class="hero-actions"><button class="next ready" id="heroClip" type="button">Lancer le clip</button><button class="next" id="heroPlay" type="button">Jouer en entier</button><button class="next" id="heroTrain" type="button">S’entraîner</button></div></div></section>
+    <div id="songList"></div>
+    <p class="tip">Importer accepte un MIDI, avec sa musique MP3 (ou ses pistes .zip) et une image si tu les as. Tout reste dans ce navigateur.</p>
+  </dialog>
+
+  <dialog id="settingsDialog" aria-labelledby="settingsTitle">
+    <header><h2 id="settingsTitle">Réglages</h2><button class="round" data-close type="button" aria-label="Fermer">×</button></header>
+    <form id="settings">
+      <label>Taille d’une partie<select name="size"></select></label>
+      <label>Son du modèle<select name="guide"><option value="duo">J’écoute, puis je joue</option><option value="always">Toujours présent</option><option value="never">Coupé</option></select></label>
+      <label>Tempo de départ<select name="startPct"><option value="30">30 %</option><option value="40">40 %</option><option value="50">50 %</option><option value="60">60 %</option><option value="75">75 %</option><option value="100">100 %</option></select></label>
+      <label>Le tempo monte<select name="climb"><option value="0">Jamais</option><option value="5">De 5 %</option><option value="10">De 10 %</option></select></label>
+      <label>Après combien d’essais<select name="every"><option value="2">2 essais</option><option value="4">4 essais</option><option value="8">8 essais</option></select></label>
+      <label>Pause pour respirer<select name="rest"><option value="0">Aucune</option><option value="2">2 temps</option><option value="4">4 temps</option></select></label>
+      <label class="trumpet-only">Octave<select name="octave"><option value="1">Plus aigu</option><option value="0">Comme le fichier</option><option value="-1">Plus grave</option></select></label>
+      <label class="check"><input type="checkbox" name="metronome" />Métronome</label>
+      <label class="check"><input type="checkbox" name="backing" />Accompagnement (et l’autre main, au piano)</label>
+      <label class="check"><input type="checkbox" name="auto" />Passer seul à l’étape suivante une fois à 100 %</label>
+      <label class="check" id="writtenRow"><input type="checkbox" name="alreadyWritten" />Ce MIDI est déjà transposé pour trompette Si♭</label>
+    </form>
+    <section class="media"><img id="mediaThumb" alt="" hidden /><div><strong>Musique et pochette</strong><p id="mediaName"></p>
+      <div class="media-actions"><button class="pill" id="musicAdd" type="button">Ajouter la musique (MP3)</button><button class="pill" id="imageAdd" type="button">Choisir une image</button><button class="pill" id="musicRemove" type="button" hidden>Retirer la musique</button></div>
+      <div class="sync" id="syncRow" hidden><span>Départ des notes <b id="syncValue"></b></span><button class="pill" data-nudge="-0.05" type="button">Plus tôt</button><button class="pill" data-nudge="0.05" type="button">Plus tard</button></div>
+      <input id="musicInput" type="file" accept="audio/*,.mp3,.m4a,.wav,.flac,.ogg" hidden /><input id="imageInput" type="file" accept="image/*" hidden /></div></section>
+    <div class="keyboard"><button class="pill" id="keyboardButton" type="button">Brancher mon piano en USB</button><p id="keyboardState">L’application verra tes touches et ne montera le tempo que si tu joues juste.</p></div>
+    <p class="keys">Au clavier : Espace pour lancer ou arrêter, → étape suivante, ← étape précédente, ↑ ↓ tempo, Page haut et Page bas pour avancer ou reculer d’une mesure, Début pour revenir au début de la partie.</p>
+  </dialog>
+
+  <dialog id="chordDialog" aria-labelledby="chordTitle">
+    <header><h2 id="chordTitle">—</h2><button class="round" data-close type="button" aria-label="Fermer">×</button></header>
+    <p id="chordProgress" hidden></p>
+    <p id="chordHint" role="status"></p>
+    <div class="chips" id="chordList" role="group" aria-label="Accords de cette partie"></div>
+    <canvas id="chordScore" role="img" aria-label="L’accord sur la partition, avec le nom et le doigt de chaque note"></canvas>
+    <div class="chord-keys" id="chordKeys" role="group" aria-label="Clavier"></div>
+    <div class="chord-actions">
+      <button class="pill" id="chordPlay" type="button">Écouter</button>
+      <button class="pill" id="chordSplit" type="button">Note par note</button>
+      <button class="pill" id="chordBlind" type="button" aria-pressed="false">De mémoire</button>
+      <button class="pill" id="chordChain" type="button" aria-pressed="false">Enchaîner</button>
+      <button class="pill" id="chordNext" type="button">Accord suivant</button>
+      <button class="next" id="chordSong" type="button" hidden>Jouer ces accords sur la musique</button>
+    </div>
+  </dialog>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <script src="trumpet-fingering.js?v=93"></script>
+  <script src="practice-core.js?v=7"></script>
+  <script src="practice-score.js?v=3"></script>
+  <script src="practice-media.js?v=2"></script>
+  <script src="practice-clip.js?v=2"></script>
+  <script src="practice-stems.js?v=1"></script>
+  <script src="practice.js?v=12"></script>
+</body>
+</html>

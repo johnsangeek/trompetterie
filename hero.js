@@ -366,8 +366,11 @@ function parseMidi(buffer){
 }
 function scoreTrack(t){const avg=t.notes.reduce((s,n)=>s+n.note,0)/t.notes.length;return avg+t.notes.length*.035-t.notes.filter(n=>n.duration>8).length*4;}
 
+// Le mode Entraînement reprend le morceau affiché ici (catalogue ou MIDI importé).
+function setPracticeTrack(id){$("#practiceLink").href=id?`practice.html?instrument=trumpet&track=${encodeURIComponent(id)}`:"practice.html?instrument=trumpet";}
+
 async function importMidi(file){
-  try{const parsed=parseMidi(await file.arrayBuffer());if(playing)pause();song=parsed;importedSong=true;pausedBeat=0;resetTranspose();els.title.textContent=file.name.replace(/\.midi?$/i,"");els.bpm.value=Math.min(200,Math.max(30,parsed.sourceBpm));els.bpmOut.textContent=els.bpm.value;renderMixer();toast(`Mélodie détectée : ${parsed.trackName} • ${parsed.melody.length} notes`);updateUI(0);draw();}
+  try{const buffer=await file.arrayBuffer(),parsed=parseMidi(buffer);const kept=window.PracticeCore.Library.add(file.name,buffer);setPracticeTrack(kept.saved?kept.id:null);if(playing)pause();song=parsed;importedSong=true;pausedBeat=0;resetTranspose();els.title.textContent=file.name.replace(/\.midi?$/i,"");els.bpm.value=Math.min(200,Math.max(30,parsed.sourceBpm));els.bpmOut.textContent=els.bpm.value;renderMixer();toast(`Mélodie détectée : ${parsed.trackName} • ${parsed.melody.length} notes`);updateUI(0);draw();}
   catch(error){toast(error.message||"Impossible de lire ce MIDI.",true)}
 }
 let toastTimer;function toast(message,error=false){clearTimeout(toastTimer);els.toast.textContent=message;els.toast.style.background=error?"#9d312c":"#171a17";els.toast.classList.add("show");toastTimer=setTimeout(()=>els.toast.classList.remove("show"),3500)}
@@ -407,7 +410,7 @@ async function loadCatalogTrack(id,autoPlay=false){
     if(playing)pause();els.playState.textContent="CHARGEMENT";
     const response=await fetch(`tracks/${encodeURIComponent(id)}.json`);if(!response.ok)throw new Error("Morceau introuvable");
     const entry=await response.json(),loaded=catalogEntryToSong(entry);if(!loaded.melody.length)throw new Error("Aucune piste trompette exploitable");
-    song=loaded;importedSong=false;pausedBeat=0;scheduledThrough=-1;scheduledMetro=-1;resetTranspose();els.title.textContent=entry.name||id;
+    song=loaded;setPracticeTrack(id);importedSong=false;pausedBeat=0;scheduledThrough=-1;scheduledMetro=-1;resetTranspose();els.title.textContent=entry.name||id;
     els.bpm.value=Math.min(200,Math.max(30,loaded.sourceBpm));els.bpmOut.textContent=els.bpm.value;renderMixer();updateUI(0);resizeCanvas();
     toast(`${loaded.melody.length} notes de trompette · ${loaded.stems.length} pistes d’accompagnement`);if(autoPlay)play(true);return true;
   }catch(error){els.playState.textContent="PRÊT";toast(error.message||"Impossible de charger ce morceau.",true);return false}
@@ -427,7 +430,7 @@ function loadScaleExercise(root,scaleKey,octave="auto"){
   }
   const tonic=[0,4,7].map(interval=>({beat:0,note:base-12+interval,duration:melody.length-.15,track:2,channel:1,velocity:.2}));
   melody.forEach(note=>note.isGuide=true);const scaleStem={instrument:"Accord de référence",muted:false,volume:.45};tonic.forEach(note=>note.stem=scaleStem);
-  song={melody,all:[...melody,...tonic].sort((a,b)=>a.beat-b.beat),stems:[scaleStem],endBeat:melody.length,ppq:480,sourceBpm:bpm()};importedSong=false;pausedBeat=0;scheduledThrough=-1;scheduledMetro=-1;resetTranspose();
+  song={melody,all:[...melody,...tonic].sort((a,b)=>a.beat-b.beat),stems:[scaleStem],endBeat:melody.length,ppq:480,sourceBpm:bpm()};importedSong=false;setPracticeTrack(null);pausedBeat=0;scheduledThrough=-1;scheduledMetro=-1;resetTranspose();
   els.title.textContent=scaleKey==="allOctaves"?`${NOTE_FR[root]} trompette · toutes les octaves`:`Gamme ${SCALE_LABELS[scaleKey]} · ${NOTE_FR[root]}${startOctave} trompette`;
   renderMixer();updateUI(0);resizeCanvas();
 }
@@ -440,7 +443,7 @@ function setLearningMode(mode){
 window.addEventListener("trompetterie:play",async event=>{
   const choice=event.detail;if(!setLearningMode(choice.mode))return;
   ensureAudio();if(choice.source==="scale"){loadScaleExercise(choice.root,choice.scale,choice.octave);play(true);}
-  else if(choice.music==="demo"){if(playing)pause();song=demoSong;importedSong=false;pausedBeat=0;resetTranspose();els.title.textContent="Premiers pas — démo originale";renderMixer();restart(false);play(true);}
+  else if(choice.music==="demo"){if(playing)pause();song=demoSong;setPracticeTrack(null);importedSong=false;pausedBeat=0;resetTranspose();els.title.textContent="Premiers pas — démo originale";renderMixer();restart(false);play(true);}
   else await loadCatalogTrack(choice.music,true);
 });
 

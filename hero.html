@@ -9,7 +9,7 @@
   <meta name="theme-color" content="#f4f0e7" />
   <link rel="icon" href="icons/favicon-32.png?v=84" sizes="32x32" type="image/png" />
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=84" />
-  <link rel="stylesheet" href="hero.css?v=90" />
+  <link rel="stylesheet" href="hero.css?v=91" />
   <link rel="stylesheet" href="trompetterie-shell.css?v=92" />
 </head>
 <body>
@@ -133,6 +133,7 @@
         </div>
       </div>
 
+      <a class="import-button practice-link" id="practiceLink" href="practice.html?instrument=trumpet">S’entraîner</a>
       <button class="import-button" id="importButton" type="button">Importer un MIDI</button>
       <div class="mixer-wrap" id="mixerWrap" hidden>
         <button class="import-button mixer-button" id="mixerButton" type="button" aria-expanded="false" aria-controls="mixerPanel">Mix</button>
@@ -222,7 +223,8 @@
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
   <script type="importmap">{"imports":{"three":"./vendor/three/three.module.min.js"}}</script>
   <script src="trumpet-fingering.js?v=93"></script>
-  <script src="hero.js?v=93"></script>
+  <script src="practice-core.js?v=2"></script>
+  <script src="hero.js?v=94"></script>
   <script src="trompetterie-shell.js?v=93"></script>
   <script type="module" src="hero-instrument.js?v=81"></script>
 </body>

@@ -1,6 +1,6 @@
 "use strict";
 
-const CACHE_NAME = "trumpet-trainer-v147";
+const CACHE_NAME = "trumpet-trainer-v156";
 const CORE_ASSETS = [
   "./",
   "./index.html",
@@ -15,6 +15,14 @@ const CORE_ASSETS = [
   "./hero.css",
   "./hero.js",
   "./hero-instrument.js",
+  "./practice.html",
+  "./practice.css",
+  "./practice-core.js",
+  "./practice-score.js",
+  "./practice-media.js",
+  "./practice-clip.js",
+  "./practice-stems.js",
+  "./practice.js",
   "./trompetterie-shell.css",
   "./trompetterie-shell.js",
   "./trumpet-workspace.html",

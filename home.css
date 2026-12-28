@@ -12,3 +12,7 @@ body{min-height:100dvh;background:radial-gradient(circle at 50% 38%,#fffdf6 0,#f
   .home-title{font-size:clamp(48px,17vw,96px)}
   .home-subtitle{font-size:13px;padding:0 12px}
 }
+
+.home-practices{display:flex;flex-wrap:wrap;justify-content:center;gap:12px;margin-top:30px}
+.home-practice{display:inline-flex;align-items:center;min-height:52px;padding:0 28px;border-radius:26px;background:#e8a526;color:#171a17;font-size:16px;font-weight:700;text-decoration:none}
+.home-practice:hover{background:#f0b53f}
