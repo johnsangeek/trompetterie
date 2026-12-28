@@ -1,6 +1,6 @@
 "use strict";
 
-const CACHE_NAME = "trumpet-trainer-v159";
+const CACHE_NAME = "trumpet-trainer-v160";
 const CORE_ASSETS = [
   "./",
   "./index.html",

@@ -592,6 +592,7 @@
       parts=Core.splitBars(song,Number(settings.size));path=Core.buildPianoPath(song,parts);twins=Core.partSignatures(song,parts);notes=[...song.right,...song.left];
       chordPart=Core.chordSong(song);document.querySelectorAll("[data-hand=L],[data-hand=R]").forEach(b=>b.hidden=!both());$("hands").hidden=!both()&&!chordPart.right.length;
     }else{
+    if(data.easy)data.octave="0"; // l'octave baisse tout, le mode facile seulement l'aigu : jamais les deux
     notes=Core.writeForTrumpet(song,{octave:Number(data.octave),alreadyWritten:data.alreadyWritten,easy:data.easy});
     parts=Core.splitParts(notes,["bar","phrase","4bars"].includes(settings.size)?settings.size:Number(settings.size),song.beatsPerBar);path=Core.buildPath(parts.length);
     }
@@ -733,22 +734,25 @@
   }
   // ---------- Tonalité ----------
   function setKey({key=songData().key||0,octave=Number(songData().octave)||0}){
-    if(!song)return;const data=songData();key=Math.max(-6,Math.min(6,key));if(key===(data.key||0)&&octave===Number(data.octave))return;
+    if(!song)return;const data=songData();key=Math.max(-6,Math.min(6,key));if(key===(data.key||0)&&octave===Number(data.octave))return;if(octave)data.easy=false;
     const was=playing||resume,moved=key!==(data.key||0);resume=false;stop();const at=pos;data.key=key;data.octave=String(octave);
     if(moved&&stems)stems.setPitch(key);rebuild(true);pos=at;if(moved&&!stems&&songMode()&&musicOn()&&audio)prepareStems();
     save();renderMedia();if(was)start(true);else requestDraw();
   }
   // ---------- Mode facile ----------
   // Les passages trop aigus une octave plus bas, le reste inchangé : ça sonne toujours juste avec la musique.
-  const lowered=()=>notes.filter((n,i)=>n.low&&!notes[i-1]?.low).length;
+  const lowered=()=>{
+    const list=[];notes.forEach((n,i)=>{const bar=Math.floor(n.beat/song.beatsPerBar+.01)+1;if(!n.low)return;if(notes[i-1]?.low)list[list.length-1][1]=bar;else list.push([bar,bar])});
+    const text=list.map(([a,b])=>a===b?`${a}`:`${a} à ${b}`),last=text.pop();return last?`Mesure${list.length===1&&list[0][0]===list[0][1]?"":"s"} ${text.length?`${text.join(", ")} et `:""}${last}`:"";
+  };
   function paintEasy(){
     const on=!PIANO&&Boolean(songData().easy);document.querySelectorAll("[data-easy]").forEach(b=>b.setAttribute("aria-pressed",String(on)));
     if(PIANO||!on){$("easyNote").textContent="Joue les passages trop aigus une octave plus bas. Le reste ne bouge pas.";return}
-    const count=lowered(),top=notes.reduce((a,n)=>Math.max(a,n.written),0);$("easyNote").textContent=count?`${count} passage${count>1?"s":""} une octave plus bas. Ta note la plus haute : ${name(top)}.`:"Rien de trop aigu dans ce morceau.";
+    const where=lowered(),top=notes.reduce((a,n)=>Math.max(a,n.written),0);$("easyNote").textContent=where?`${where} une octave plus bas. Tout le reste est inchangé. Ta note la plus haute : ${name(top)}.`:"Rien de trop aigu dans ce morceau.";
   }
   document.querySelectorAll("[data-easy]").forEach(b=>b.onclick=()=>{
     if(!song||PIANO)return;const data=songData(),was=playing||resume;resume=false;stop();const at=pos;data.easy=!data.easy;rebuild(true);pos=at;save();
-    if($("drawer").hidden)toast(data.easy?lowered()?"Mode facile : les passages trop aigus descendent d’une octave.":"Ce morceau n’a rien de trop aigu.":"Mode facile coupé.");if(was)start(true);else requestDraw();
+    if($("drawer").hidden)toast(data.easy?lowered()?`Mode facile : ${lowered().replace("M","m")} une octave plus bas, le reste ne bouge pas.`:"Ce morceau n’a rien de trop aigu.":"Mode facile coupé.");if(was)start(true);else requestDraw();
   });
   function paintKey(){
     const data=songData(),key=data.key||0,octave=PIANO?0:Number(data.octave)||0,{root,minor}=Core.keyOf(song),seen=PIANO||data.alreadyWritten?0:2;
@@ -1132,7 +1136,7 @@
   form.onsubmit=e=>e.preventDefault();
   form.onchange=e=>{
     const el=e.target,value=el.type==="checkbox"?el.checked:el.value;
-    if(el.name in DEFAULTS)settings[el.name]=value;else songData()[el.name]=value;
+    if(el.name in DEFAULTS)settings[el.name]=value;else songData()[el.name]=value;if(el.name==="octave"&&value!=="0")songData().easy=false;
     if(el.name==="startPct"&&!songMode()){delete songData().pct;pct=startPct()}
     if(["metronome","backing","auto"].includes(el.name)){save();return} // pris en compte sans couper
     const was=playing;stop();
